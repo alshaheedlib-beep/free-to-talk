@@ -26,5 +26,5 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb exec-out screencap -p > shots/3-after-back.png
 
-adb logcat -d -s chromium:I WebViewFactory:I AndroidRuntime:E > shots/logcat.txt || true
+adb logcat -d -s chromium:I WebViewFactory:I AndroidRuntime:E TayfWeb:V cr_AwContents:I > shots/logcat.txt || true
 ls -la shots

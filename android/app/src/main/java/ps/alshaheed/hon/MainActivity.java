@@ -156,12 +156,30 @@ public class MainActivity extends Activity {
             public void onPageCommitVisible(WebView view, String url) { revealPage(); }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                // a one-line health note in the device log (helps the automatic tests see a blank page)
+                view.evaluateJavascript("(function(){try{var a=document.getElementById('app');return location.href+' | '+document.title+' | text='+document.body.innerText.length+' | app='+(a?a.getBoundingClientRect().height:-1)+' | ua='+navigator.userAgent.slice(-60);}catch(e){return 'eval error '+e}})()",
+                    v -> android.util.Log.i("TayfWeb", "page finished: " + v));
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse response) {
+                android.util.Log.w("TayfWeb", "HTTP " + response.getStatusCode() + " " + request.getUrl());
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) view.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "utf-8", null);
             }
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                android.util.Log.i("TayfWeb", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                return true;
+            }
+
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 if (hasLocationPermission()) { callback.invoke(origin, true, false); return; }
