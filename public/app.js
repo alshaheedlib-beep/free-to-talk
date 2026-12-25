@@ -263,8 +263,26 @@ function officialHtml(p) {
     </div>
     <p class="card-text">${esc(p.text)}</p>
     ${p.image ? `<img class="card-img" src="${p.image}" alt="" loading="lazy">` : ''}
+    ${reactHtml(p)}
     <div class="card-foot"><span style="flex:1"></span><button class="share-btn" data-act="share" aria-label="شارك كصورة">${SHARE_ICON}</button></div>
   </article>`;
+}
+const REACTS = ['😂', '❤️', '😮', '😢', '🔥'];
+function pollHtml(p) {
+  const q = p.poll; if (!q) return '';
+  const show = q.myChoice != null || p.mine;
+  return `<div class="poll ${show ? 'done' : ''}">${q.options.map((o, i) => {
+    const pct = q.total ? Math.round((q.counts[i] / q.total) * 100) : 0;
+    return show
+      ? `<div class="poll-row ${q.myChoice === i ? 'mine' : ''}"><span class="poll-bar" style="width:${pct}%"></span><span class="poll-label">${esc(o)}${q.myChoice === i ? ' ✓' : ''}</span><b>${ar(pct)}٪</b></div>`
+      : `<button class="poll-row" data-act="poll" data-choice="${i}"><span class="poll-label">${esc(o)}</span></button>`;
+  }).join('')}<span class="poll-total">${q.total ? `${ar(q.total)} ${q.total <= 10 && q.total > 2 ? 'أصوات' : 'صوت'}` : 'لسا ما حدا صوّت'}${show ? '' : ' · صوّت لتشوف النتيجة'}</span></div>`;
+}
+function reactHtml(p) {
+  const chips = REACTS.filter((e) => p.reactions?.[e]).map((e) =>
+    `<button class="rx ${p.myReaction === e ? 'on' : ''}" data-act="react" data-emoji="${e}">${e}<b>${ar(p.reactions[e])}</b></button>`).join('');
+  return `<div class="react-row">${chips}<button class="rx add" data-act="rxpick" aria-label="تفاعل">${p.myReaction && !chips ? p.myReaction : '☺︎<small>+</small>'}</button>
+    <div class="rx-pick" hidden>${REACTS.map((e) => `<button data-act="react" data-emoji="${e}" class="${p.myReaction === e ? 'on' : ''}">${e}</button>`).join('')}</div></div>`;
 }
 function cardHtml(p, { inThread = false } = {}) {
   if (p.sealed) return sealedHtml(p);
@@ -282,7 +300,9 @@ function cardHtml(p, { inThread = false } = {}) {
     ${bizHtml(p)}
     <p class="card-text">${esc(p.text)}</p>
     ${p.image ? `<img class="card-img" src="${p.image}" alt="صورة مرفقة بالرسالة" loading="lazy">` : ''}
+    ${pollHtml(p)}
     ${p.imageHeld ? `<div class="img-held">🕓 ${p.mine ? 'صورتك بانتظار المراجعة، وبتظهر للناس بعد الموافقة' : 'في صورة بانتظار المراجعة'}</div>` : ''}
+    ${reactHtml(p)}
     <div class="card-foot">
       <div class="vote">
         <button class="up ${p.myVote === 1 ? 'on' : ''}" data-act="up" aria-label="مفيدة" ${p.mine ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
@@ -355,17 +375,21 @@ document.addEventListener('click', async (e) => {
   if (act === 'compose') return openCompose();
   const card = actEl.closest('.card'); if (!card) return;
   const id = Number(card.dataset.id);
-  const post = state.posts.find((x) => x.id === id) || (state.thread?.id === id ? state.thread : null);
+  const post = state.posts.find((x) => x.id === id) || (state.thread?.id === id ? state.thread : null) || state.saved?.find((x) => x.id === id);
   if (!post) return;
   if (act === 'share') return openShare(post);
   if (act === 'menu') return openMenu(post);
+  if (act === 'rxpick') { const pk = card.querySelector('.rx-pick'); $$('.rx-pick').forEach((x) => x !== pk && (x.hidden = true)); pk.hidden = !pk.hidden; return; }
+  if (act === 'react') return react(post, actEl.dataset.emoji);
   if (post.official) return;
   if (post.sealed) return toast('🔒 هاي رسالة مقفولة. امشي لمكانها لتنفتح');
   if (act === 'up' || act === 'down') return vote(post, act === 'up' ? 1 : -1);
   if (act === 'thread') return openThread(post);
+  if (act === 'poll') return pollVote(post, Number(actEl.dataset.choice));
   if (act === 'menu') return openMenu(post);
 });
 
+document.addEventListener('click', (e) => { if (!e.target.closest('.react-row')) $$('.rx-pick').forEach((x) => (x.hidden = true)); });
 const buzz = (ms = 12) => { try { navigator.vibrate?.(ms); } catch {} };
 async function vote(post, v) {
   buzz();
@@ -377,25 +401,46 @@ async function vote(post, v) {
     rerenderPost(post);
   } catch (e) { toast(e.message); }
 }
+async function react(post, emoji) {
+  buzz(8);
+  const next = post.myReaction === emoji ? null : emoji;
+  try { Object.assign(post, await api(`/api/posts/${post.id}/react`, { method: 'POST', body: { emoji: next } })); rerenderPost(post); }
+  catch (e) { toast(e.message); }
+}
+async function pollVote(post, choice) {
+  buzz();
+  try { Object.assign(post, await api(`/api/posts/${post.id}/poll`, { method: 'POST', body: { choice } })); rerenderPost(post); }
+  catch (e) { toast(e.message); }
+}
+async function toggleSave(post) {
+  try {
+    Object.assign(post, await api(`/api/posts/${post.id}/save`, { method: 'POST', body: { on: !post.saved } }));
+    closeSheet(); toast(post.saved ? '🔖 انحفظت. بتلاقيها بـ «حسابي ← محفوظاتي» لحد ما تختفي' : 'انشالت من المحفوظات');
+  } catch (e) { toast(e.message); }
+}
 function rerenderPost(post) {
   for (const el of $$(`.card[data-id="${post.id}"]`)) {
-    if (!state.posts.includes(post) && !el.closest('#threadPost')) { el.remove(); continue; }
+    if (!state.posts.includes(post) && !el.closest('#threadPost') && !el.closest('#savedList')) { el.remove(); continue; }
     const inThread = !!el.closest('#threadPost');
     el.outerHTML = cardHtml(post, { inThread });
   }
   if (!state.posts.length && !$('#feed .empty')) renderFeed({ widerCount: 0 });
 }
 
-/* ---------- menu: report / block / delete ---------- */
+/* ---------- menu: save / report / block / delete ---------- */
+const saveBtn = (post) => `<button data-m="save">${post.saved ? '🔖 شيلها من المحفوظات' : '🔖 احفظ الرسالة'}</button>`;
 function openMenu(post) {
   const m = $('#menu');
   if (post.mine) {
-    m.innerHTML = `<button class="danger" data-m="delete">🗑️ احذف رسالتي هلأ</button><button data-close>إلغاء</button>`;
+    m.innerHTML = `${saveBtn(post)}<button class="danger" data-m="delete">🗑️ احذف رسالتي هلأ</button><button data-close>إلغاء</button>`;
+  } else if (post.official || post.sealed) {
+    m.innerHTML = `${post.sealed ? '' : saveBtn(post)}<button data-close>إلغاء</button>`;
   } else {
-    m.innerHTML = `<button data-m="report">🚩 إبلاغ عن الرسالة</button><button data-m="block">🚫 ما بدي أشوف رسائل هالشخص</button><button data-close>إلغاء</button>`;
+    m.innerHTML = `${saveBtn(post)}<button data-m="report">🚩 إبلاغ عن الرسالة</button><button data-m="block">🚫 ما بدي أشوف رسائل هالشخص</button><button data-close>إلغاء</button>`;
   }
   m.onclick = async (e) => {
     const b = e.target.closest('[data-m]'); if (!b) return;
+    if (b.dataset.m === 'save') return toggleSave(post);
     if (b.dataset.m === 'delete') {
       try { await api(`/api/posts/${post.id}`, { method: 'DELETE' }); removePost(post.id); toast('انحذفت'); } catch (er) { toast(er.message); }
     }
@@ -455,6 +500,21 @@ $('#composeText').addEventListener('input', () => {
   const c = $('#composeCount'); c.textContent = `${ar(n)} / ${ar(state.me.maxPost)}`; c.classList.toggle('near', n > state.me.maxPost - 30);
 });
 $('#photoBtn').addEventListener('click', () => $('#photoInput').click());
+/* quick poll in the composer */
+function resetPoll() {
+  $('#pollFields').hidden = true; $('#pollBtn').hidden = false;
+  $$('#pollFields [data-opt]').forEach((x, i) => (i < 2 ? (x.value = '') : x.remove()));
+  $('#pollAdd').hidden = false;
+}
+$('#pollBtn').addEventListener('click', () => { $('#pollFields').hidden = false; $('#pollBtn').hidden = true; $('#pollFields [data-opt]').focus(); });
+$('#pollRemove').addEventListener('click', resetPoll);
+$('#pollAdd').addEventListener('click', () => {
+  const n = $$('#pollFields [data-opt]').length; if (n >= 4) return;
+  const i = document.createElement('input'); i.type = 'text'; i.maxLength = 40; i.dataset.opt = ''; i.placeholder = n === 2 ? 'الخيار الثالث' : 'الخيار الرابع';
+  $('#pollFields .poll-more').before(i); i.focus();
+  $('#pollAdd').hidden = n + 1 >= 4;
+});
+const pollOptions = () => $('#pollFields').hidden ? null : $$('#pollFields [data-opt]').map((x) => x.value.trim()).filter(Boolean);
 $('#photoInput').addEventListener('change', async () => {
   const f = $('#photoInput').files[0]; $('#photoInput').value = '';
   if (!f) return;
@@ -487,13 +547,15 @@ $('#composeSend').addEventListener('click', async () => {
   const text = $('#composeText').value.trim();
   const err = $('#composeError');
   if (text.length < 2) { err.textContent = 'اكتب شي قبل ما تبث'; err.hidden = false; return; }
+  const poll = pollOptions();
+  if (poll && poll.length < 2) { err.textContent = 'التصويت بدو خيارين على الأقل (أو شيله)'; err.hidden = false; return; }
   const btn = $('#composeSend'); btn.disabled = true; btn.textContent = 'عم نزرعها…';
   try {
     // a fresh GPS reading at the moment of sending, so the message lands exactly where you are
     let loc = state.loc;
     if (!loc.spot) { try { loc = await askGps(); state.loc = loc; } catch {} }
-    const r = await api('/api/posts', { method: 'POST', body: { text, cat: state.composeCat, ttlHours: state.composeTtl, locked: $('#composeLock').checked, alertNearby: $('#composeAsk').checked, lat: loc.lat, lng: loc.lng, image: state.image } });
-    $('#composeText').value = ''; $('#composeText').dispatchEvent(new Event('input'));
+    const r = await api('/api/posts', { method: 'POST', body: { text, cat: state.composeCat, ttlHours: state.composeTtl, locked: $('#composeLock').checked, alertNearby: $('#composeAsk').checked, lat: loc.lat, lng: loc.lng, image: state.image, poll } });
+    $('#composeText').value = ''; resetPoll(); $('#composeText').dispatchEvent(new Event('input'));
     $('#photoRemove').click();
     closeSheet();
     toast(($('#composeLock').checked ? 'انقفلت 🔒 وما بيقرأها إلا اللي بيوصل هون. ' : 'انزرعت 📍 ') + 'بتختفي بعد ' + hoursText(state.composeTtl));
@@ -764,6 +826,18 @@ $('#meBtn').addEventListener('click', async () => {
   if (biz) $('#meBiz').innerHTML = `🏪 <b>${esc(biz.name)}</b> — حساب محل موثّق ✓<br>فعّال لحد ${new Date(biz.until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}. رسائلك بتطلع باسم المحل، ومعها أزرار اتصل وواتساب والاتجاهات.`;
   $('#prefAsk').checked = state.me.askAlerts !== false;
   showSheet('#meSheet');
+});
+
+/* ---------- saved messages ---------- */
+$('#openSaved').addEventListener('click', async () => {
+  $('#savedList').innerHTML = '<p class="muted">عم نجيب…</p>';
+  showSheet('#savedSheet');
+  try {
+    const q = state.loc ? `?lat=${state.loc.lat}&lng=${state.loc.lng}` : '';
+    state.saved = (await api(`/api/saved${q}`)).posts;
+    $('#savedList').innerHTML = state.saved.length ? state.saved.map((p) => cardHtml(p)).join('')
+      : '<div class="empty small"><h3>ما في محفوظات</h3><p>من قائمة ⋮ بأي رسالة اختار «احفظ الرسالة»، وبتلاقيها هون لحد ما تختفي.</p></div>';
+  } catch (e) { $('#savedList').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 });
 
 /* ---------- your secret code: the only way to be "you" on another phone ---------- */

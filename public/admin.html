@@ -22,25 +22,28 @@
   <h1>لوحة هون</h1>
   <p class="muted">لوحة التحكم الخاصة بصاحب التطبيق</p>
   <form id="loginForm">
+    <input type="text" id="modName" placeholder="اسم المشرف" autocomplete="username" hidden>
     <input type="password" id="pw" placeholder="كلمة السر" autocomplete="current-password" required>
     <button class="primary" type="submit">دخول</button>
     <p class="form-error" id="loginErr" hidden></p>
   </form>
+  <button type="button" class="link-btn" id="modToggle">دخول كمشرف مساعد</button>
 </section>
 
 <div id="panel" class="shell" hidden>
   <aside class="side">
     <div class="brand"><img src="/admin-icon.svg" alt="" width="40" height="40"><div><b>لوحة هون</b><span>التحكم الكامل</span></div></div>
     <nav class="nav" id="nav">
-      <a href="#overview" data-go="overview"><i>📊</i><span>الرئيسية</span></a>
+      <a href="#overview" data-go="overview" data-owner><i>📊</i><span>الرئيسية</span></a>
       <a href="#reports" data-go="reports"><i>🚩</i><span>البلاغات</span><b class="badge" data-badge="reports"></b></a>
       <a href="#photos" data-go="photos"><i>🖼️</i><span>الصور</span><b class="badge" data-badge="photos"></b></a>
-      <a href="#posts" data-go="posts"><i>💬</i><span>الرسائل</span></a>
-      <a href="#devices" data-go="devices"><i>📱</i><span>الأجهزة</span></a>
-      <a href="#shops" data-go="shops"><i>🏪</i><span>المحلات</span></a>
-      <a href="#announce" data-go="announce"><i>📣</i><span>الإعلانات</span></a>
-      <a href="#settings" data-go="settings"><i>⚙️</i><span>الإعدادات</span></a>
-      <a href="#system" data-go="system"><i>🛠️</i><span>النظام</span><b class="badge" data-badge="system"></b></a>
+      <a href="#posts" data-go="posts" data-owner><i>💬</i><span>الرسائل</span></a>
+      <a href="#devices" data-go="devices" data-owner><i>📱</i><span>الأجهزة</span></a>
+      <a href="#shops" data-go="shops" data-owner><i>🏪</i><span>المحلات</span></a>
+      <a href="#announce" data-go="announce" data-owner><i>📣</i><span>الإعلانات</span></a>
+      <a href="#mods" data-go="mods" data-owner><i>🧑‍⚖️</i><span>المشرفين والسجل</span></a>
+      <a href="#settings" data-go="settings" data-owner><i>⚙️</i><span>الإعدادات</span></a>
+      <a href="#system" data-go="system" data-owner><i>🛠️</i><span>النظام</span><b class="badge" data-badge="system"></b></a>
     </nav>
     <div class="side-foot">
       <a href="/" target="_blank" rel="noopener">افتح التطبيق ↗</a>
@@ -57,6 +60,7 @@
     <!-- ===== overview ===== -->
     <section data-page="overview">
       <div class="attn" id="attn"></div>
+      <article class="weekly box" id="weekly" hidden></article>
       <div class="kpis" id="kpis"></div>
       <div class="charts">
         <article class="chart-card wide"><h3>الرسائل الجديدة · آخر ١٤ يوم</h3><div class="chart" id="chPosts"></div></article>
@@ -143,6 +147,9 @@
           <select name="spot"><option value="ppu">جامعة البوليتكنك</option><option value="center">وسط الخليل</option><option value="old">البلدة القديمة</option><option value="all">لكل المناطق</option></select></label>
         <label>المسافة حوالين المكان (كم)<input name="reach" type="number" min="0.5" max="50" step="0.5" value="2"></label>
         <label>يضل كم يوم<input name="days" type="number" min="1" max="60" value="3"></label>
+        <label>وقت النشر
+          <select name="when"><option value="now">هلأ</option><option value="later">بوقت محدد…</option></select></label>
+        <label class="when-at" hidden>اختار اليوم والساعة<input type="datetime-local" name="at"></label>
         <label>النوع
           <select name="cat"><option value="alert">تنبيه</option><option value="chat">عام</option><option value="offer">عرض</option><option value="ask">سؤال</option></select></label>
         <div class="full file-pick"><label class="ghost small file-btn">🖼️ أضف صورة (اختياري)<input type="file" name="image" accept="image/*" hidden></label><span id="annImgName" class="muted"></span></div>
@@ -150,6 +157,19 @@
       </form>
       <h3 class="sub">الإعلانات المنشورة</h3>
       <div id="announceList" class="list"></div>
+    </section>
+
+    <!-- ===== moderators & log ===== -->
+    <section data-page="mods" hidden>
+      <p class="lead">المشرف المساعد (مثلاً طالب موثوق من الجامعة) بيدخل على نفس الرابط باسمه وكلمة سره، وبيشوف <b>البلاغات والصور بس</b>: بيقدر يخفي ويحذف ويرجّع، بس ما بيقدر يوقف أجهزة ولا يشوف الأرقام ولا الإعدادات. كل إشي بيعمله بينكتب بالسجل.</p>
+      <form id="modForm" class="box form-grid">
+        <label>اسم المشرف<input name="name" maxlength="40" required placeholder="مثلاً: أحمد"></label>
+        <label>كلمة سر إله (٨ أحرف أو أكثر)<input name="password" type="text" minlength="8" required autocomplete="off" dir="ltr"></label>
+        <div class="full row-btns"><button class="primary small" type="submit">➕ أضف مشرف</button><span class="muted" style="font-size:.85rem">ابعتله الرابط talk.alshaheed.ps/admin مع اسمه وكلمة السر.</span></div>
+      </form>
+      <div id="modList" class="list"></div>
+      <h3 class="sub">سجل العمليات <select id="logWho" class="mini-select"><option value="">الكل</option></select></h3>
+      <div class="table-wrap"><table class="tbl" id="auditLog"></table></div>
     </section>
 
     <!-- ===== settings ===== -->
@@ -225,19 +245,20 @@
   </main>
 
   <nav class="bottom" id="bottomNav">
-    <a href="#overview" data-go="overview"><i>📊</i><span>الرئيسية</span></a>
+    <a href="#overview" data-go="overview" data-owner><i>📊</i><span>الرئيسية</span></a>
     <a href="#reports" data-go="reports"><i>🚩</i><span>البلاغات</span><b class="badge" data-badge="reports"></b></a>
-    <a href="#posts" data-go="posts"><i>💬</i><span>الرسائل</span></a>
-    <a href="#shops" data-go="shops"><i>🏪</i><span>المحلات</span></a>
+    <a href="#posts" data-go="posts" data-owner><i>💬</i><span>الرسائل</span></a>
+    <a href="#shops" data-go="shops" data-owner><i>🏪</i><span>المحلات</span></a>
     <button type="button" id="moreBtn"><i>☰</i><span>المزيد</span><b class="badge" data-badge="more"></b></button>
   </nav>
   <div class="more-sheet" id="moreSheet" hidden>
     <div class="more-card">
       <a href="#photos" data-go="photos"><i>🖼️</i>الصور<b class="badge" data-badge="photos"></b></a>
-      <a href="#devices" data-go="devices"><i>📱</i>الأجهزة</a>
-      <a href="#announce" data-go="announce"><i>📣</i>الإعلانات</a>
-      <a href="#settings" data-go="settings"><i>⚙️</i>الإعدادات</a>
-      <a href="#system" data-go="system"><i>🛠️</i>النظام<b class="badge" data-badge="system"></b></a>
+      <a href="#devices" data-go="devices" data-owner><i>📱</i>الأجهزة</a>
+      <a href="#announce" data-go="announce" data-owner><i>📣</i>الإعلانات</a>
+      <a href="#mods" data-go="mods" data-owner><i>🧑‍⚖️</i>المشرفين</a>
+      <a href="#settings" data-go="settings" data-owner><i>⚙️</i>الإعدادات</a>
+      <a href="#system" data-go="system" data-owner><i>🛠️</i>النظام<b class="badge" data-badge="system"></b></a>
       <a href="/" target="_blank" rel="noopener"><i>↗</i>افتح التطبيق</a>
     </div>
   </div>

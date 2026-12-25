@@ -93,8 +93,14 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>
         صورة وحدة
       </button>
+      <button class="photo-btn" id="pollBtn" type="button">📊 تصويت</button>
       <input type="file" id="photoInput" accept="image/*" hidden>
       <span class="count" id="composeCount">٠ / ٢٨٠</span>
+    </div>
+    <div class="poll-fields" id="pollFields" hidden>
+      <input type="text" maxlength="40" placeholder="الخيار الأول" data-opt>
+      <input type="text" maxlength="40" placeholder="الخيار الثاني" data-opt>
+      <div class="poll-more"><button type="button" id="pollAdd">+ خيار ثاني</button><button type="button" id="pollRemove">شيل التصويت</button></div>
     </div>
     <div class="preview" id="photoPreview" hidden>
       <img alt="الصورة المرفقة">
@@ -157,6 +163,16 @@
   </div>
 </section>
 
+<section class="sheet tall" id="savedSheet" hidden aria-label="محفوظاتي">
+  <div class="grab"></div>
+  <div class="sheet-head">
+    <h2>🔖 محفوظاتي</h2>
+    <button class="icon-btn close" data-close aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <p class="muted saved-note">الرسائل المحفوظة بتضل هون لحد ما تخلص مدتها وتختفي.</p>
+  <div id="savedList" class="saved-list"></div>
+</section>
+
 <section class="sheet tall" id="radarSheet" hidden aria-label="الرادار">
   <div class="grab"></div>
   <div class="sheet-head">
@@ -200,6 +216,7 @@
   </div>
   <p class="muted">النقاط بتطلع من تقييم الناس لرسائلك. ما حدا بيشوفها غيرك. لما تكثر التقييمات السلبية بتنحصر بـ رسالة وحدة باليوم.</p>
   <div class="biz-card" id="meBiz" hidden></div>
+  <button type="button" class="saved-btn" id="openSaved">🔖 <b>محفوظاتي</b><span id="savedCount"></span><i>←</i></button>
   <label class="pref-row"><span><b>🔔 أسئلة اللي حواليك</b><small>إشعار لما حدا قريب منك يسأل سؤال (٣ باليوم كحد أقصى)</small></span>
     <input type="checkbox" id="prefAsk"><span class="lt-switch" aria-hidden="true"></span></label>
   <div class="code-card">

@@ -188,12 +188,38 @@ const codeHash = (c) => sha256(`hon-code:${normCode(c)}`);
 const isHttps = (req) => String(req.headers['x-forwarded-proto'] || '').startsWith('https');
 
 /* ---------- admin session ---------- */
-const adminSessions = new Map();   // token → expiry
-function isAdmin(req) {
+const adminSessions = new Map();   // token → { exp, role: 'owner' | 'mod', who, modId }
+function adminSession(req) {
   const tok = parseCookies(req).ftt_admin;
-  const exp = tok && adminSessions.get(tok);
-  return !!exp && exp > now();
+  const s2 = tok && adminSessions.get(tok);
+  if (!s2 || s2.exp < now()) return null;
+  if (s2.role === 'mod' && !get('SELECT 1 AS x FROM moderators WHERE id = ? AND active = 1', s2.modId)) { adminSessions.delete(tok); return null; }
+  return s2;
 }
+const isAdmin = (req) => !!adminSession(req);
+function audit(who, action, target = '') {
+  run('INSERT INTO audit_log(at, who, action, target) VALUES (?, ?, ?, ?)', now(), who, action, target);
+}
+// what each dashboard action means, for the log
+const AUDIT_NAMES = [
+  [/^\/api\/admin\/image\/(\d+)\/approve$/, 'سمح بصورة', 'رسالة #$1'], [/^\/api\/admin\/image\/(\d+)\/reject$/, 'حذف صورة', 'رسالة #$1'],
+  [/^\/api\/admin\/(post|reply)\/(\d+)\/restore$/, 'رجّع', '$1 #$2'], [/^\/api\/admin\/(post|reply)\/(\d+)\/hide$/, 'أخفى', '$1 #$2'],
+  [/^\/api\/admin\/(post|reply)\/(\d+)\/remove$/, 'حذف نهائي', '$1 #$2'], [/^\/api\/admin\/(post|reply)\/(\d+)\/ban$/, 'أوقف كاتب', '$1 #$2'],
+  [/^\/api\/admin\/(post|reply)\/(\d+)\/unban$/, 'ألغى إيقاف كاتب', '$1 #$2'],
+  [/^\/api\/admin\/user\/(\d+)\/ban$/, 'أوقف جهاز', 'جهاز #$1'], [/^\/api\/admin\/user\/(\d+)\/unban$/, 'ألغى إيقاف جهاز', 'جهاز #$1'],
+  [/^\/api\/admin\/post\/(\d+)\/extend$/, 'مدّد رسالة', 'رسالة #$1'], [/^\/api\/admin\/settings$/, 'غيّر الإعدادات', ''],
+  [/^\/api\/admin\/announce$/, 'نشر إعلان', ''], [/^\/api\/admin\/schedule\/(\d+)\/cancel$/, 'ألغى إعلان مجدول', '#$1'],
+  [/^\/api\/admin\/businesses$/, 'أضاف أو عدّل محل', ''],
+  [/^\/api\/admin\/business\/(\d+)\/renew$/, 'جدّد اشتراك محل', 'محل #$1'], [/^\/api\/admin\/business\/(\d+)\/stop$/, 'أوقف اشتراك محل', 'محل #$1'],
+  [/^\/api\/admin\/business\/(\d+)\/delete$/, 'حذف محل', 'محل #$1'], [/^\/api\/admin\/password$/, 'غيّر كلمة سر اللوحة', ''],
+  [/^\/api\/admin\/firebase-key$/, 'رفع مفتاح الإشعارات', ''], [/^\/api\/admin\/backup$/, 'عمل نسخة احتياطية', ''],
+  [/^\/api\/admin\/link-phone$/, 'ربط أو فصل جوال التنبيهات', ''], [/^\/api\/admin\/mods$/, 'أضاف مشرف', ''],
+  [/^\/api\/admin\/mod\/(\d+)\/(disable|enable|delete|password)$/, 'عدّل مشرف ($2)', 'مشرف #$1'],
+];
+const KIND_AR = { post: 'رسالة', reply: 'رد' };
+// helper moderators may only review reports and photos
+const MOD_ALLOWED = [/^GET \/api\/admin\/(overview|me)$/, /^POST \/api\/admin\/image\/\d+\/(approve|reject)$/,
+  /^POST \/api\/admin\/(post|reply)\/\d+\/(restore|hide|remove)$/, /^GET \/api\/admin\/post\/\d+\/replies$/, /^POST \/api\/admin\/logout$/];
 
 /* ---------- helpers ---------- */
 function sameOrigin(req) {
@@ -268,7 +294,25 @@ function postView(p, me, lat, lng, justOpened = false) {
       return Math.round(((Math.atan2(y, x) / r + 360) % 360) / 45) % 8;
     })(),
     distText: dist == null ? '' : approxDistance(dist),
+    ...extrasView(p, me, sealed),
   };
+}
+/* reactions, poll and "saved" for one message */
+export const REACTIONS = ['😂', '❤️', '😮', '😢', '🔥'];
+function extrasView(p, me, sealed) {
+  const out = { reactions: {}, myReaction: null, saved: false, poll: null };
+  if (sealed) return out;
+  for (const r of all('SELECT emoji, COUNT(*) AS n FROM reactions WHERE post_id = ? GROUP BY emoji', p.id)) out.reactions[r.emoji] = r.n;
+  out.myReaction = get('SELECT emoji FROM reactions WHERE post_id = ? AND user_id = ?', p.id, me.id)?.emoji || null;
+  out.saved = !!get('SELECT 1 AS x FROM saved WHERE post_id = ? AND user_id = ?', p.id, me.id);
+  if (p.poll) {
+    let options = []; try { options = JSON.parse(p.poll); } catch {}
+    const counts = options.map(() => 0);
+    for (const r of all('SELECT choice, COUNT(*) AS n FROM poll_votes WHERE post_id = ? GROUP BY choice', p.id)) if (r.choice in counts) counts[r.choice] = r.n;
+    const mine = get('SELECT choice FROM poll_votes WHERE post_id = ? AND user_id = ?', p.id, me.id);
+    out.poll = { options, counts, total: counts.reduce((a, b) => a + b, 0), myChoice: mine ? mine.choice : null };
+  }
+  return out;
 }
 
 /* ---------- API ---------- */
@@ -331,6 +375,15 @@ async function api(req, res, url, me) {
     return sendJson(res, 200, { posts, radiusKm: km, widerCount: wider, pulse: pulse(me, lat, lng, km) });
   }
 
+  if (method === 'GET' && p === '/api/saved') {
+    const lat = num(url.searchParams.get('lat')), lng = num(url.searchParams.get('lng'));
+    const rows = all(`SELECT p.*, v.v AS my_vote, (SELECT COUNT(*) FROM replies r WHERE r.post_id = p.id AND r.status = 'live') AS reply_count,
+        (SELECT 1 FROM unlocks u WHERE u.post_id = p.id AND u.user_id = ?) AS opened, (SELECT COUNT(*) FROM unlocks u WHERE u.post_id = p.id) AS opens
+      FROM saved s JOIN posts p ON p.id = s.post_id LEFT JOIN votes v ON v.post_id = p.id AND v.user_id = ?
+      WHERE s.user_id = ? AND p.status = 'live' AND p.expires_at > ? ORDER BY s.created_at DESC LIMIT 100`, me.id, me.id, me.id, now());
+    return sendJson(res, 200, { posts: rows.map((r) => postView(r, me, lat, lng)) });
+  }
+
   if (method === 'POST' && p === '/api/posts') {
     if (me.banned) return fail(res, 403, 'حسابك موقوف من النشر');
     if (me.terms_version < TERMS_VERSION) return fail(res, 428, 'لازم توافق على شروط الاستخدام قبل ما تنشر');
@@ -346,6 +399,15 @@ async function api(req, res, url, me) {
     const window = me.karma <= -10 ? DAY : HOUR;
     if (!rateLimit(`post:${me.id}`, perHour, window) || !rateLimit(`postip:${clientIp(req)}`, perHour * 4, window))
       return fail(res, 429, me.karma <= -10 ? 'بسبب التقييمات السلبية، مسموح رسالة وحدة باليوم' : 'وصلت الحد المسموح، استنّى شوي وجرّب');
+    // a quick poll: 2–4 short options
+    let poll = null;
+    if (Array.isArray(body.poll) && body.poll.length) {
+      const opts = body.poll.map((o) => cleanText(o, 40)).filter((o) => o.length >= 1).slice(0, 4);
+      if (opts.length < 2) return fail(res, 400, 'التصويت بدو خيارين على الأقل');
+      if (new Set(opts).size !== opts.length) return fail(res, 400, 'في خيارين متشابهين بالتصويت');
+      if (opts.some((o) => findBannedWord(o, S.bannedWords))) return fail(res, 422, 'التصويت فيه كلام ممنوع');
+      poll = JSON.stringify(opts);
+    }
     let image = null;
     if (body.image) {
       const r = saveImage(body.image);
@@ -360,8 +422,8 @@ async function api(req, res, url, me) {
     const mode = S.imageReview || 'new';
     const trusted = t - me.created_at >= TRUSTED_AGE && me.karma >= TRUSTED_KARMA;
     const imageState = !image || mode === 'off' || (mode === 'new' && trusted) ? 'ok' : 'pending';
-    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked, image_state, biz_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0, imageState, biz ? biz.id : null);
+    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked, image_state, biz_id, poll) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0, imageState, biz ? biz.id : null, poll);
     const row = get('SELECT * FROM posts WHERE id = ?', Number(r.lastInsertRowid));
     if (imageState === 'pending') notifyAdmin('📷 صورة جديدة بانتظار موافقتك');
     // "ask the place": a question can ping people nearby — once every 2 hours per person
@@ -448,6 +510,32 @@ async function api(req, res, url, me) {
       return report(res, 'post', id, me, body.reason, S);
     }
 
+    if (method === 'POST' && ['/react', '/poll', '/save'].includes(action)) {
+      if (!canRead(post, me)) return fail(res, 403, 'هاي رسالة مقفولة 🔒 امشي لمكانها لتنفتح');
+      const body = await readJson(req, 1000);
+      if (action === '/react') {
+        if (!rateLimit(`react:${me.id}`, 120, HOUR)) return fail(res, 429, 'شوي شوي 🙂');
+        if (body.emoji && !REACTIONS.includes(body.emoji)) return fail(res, 400, 'تفاعل غير معروف');
+        if (body.emoji) run('INSERT INTO reactions(post_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(post_id, user_id) DO UPDATE SET emoji = excluded.emoji', id, me.id, body.emoji, now());
+        else run('DELETE FROM reactions WHERE post_id = ? AND user_id = ?', id, me.id);
+      }
+      if (action === '/poll') {
+        let n = 0; try { n = JSON.parse(post.poll || '[]').length; } catch {}
+        const c = int(body.choice, -1);
+        if (!n || c < 0 || c >= n) return fail(res, 400, 'خيار غير صالح');
+        if (get('SELECT 1 AS x FROM poll_votes WHERE post_id = ? AND user_id = ?', id, me.id)) return fail(res, 409, 'صوّتت من قبل');
+        run('INSERT INTO poll_votes(post_id, user_id, choice, created_at) VALUES (?, ?, ?, ?)', id, me.id, c, now());
+      }
+      if (action === '/save') {
+        if (body.on === false) run('DELETE FROM saved WHERE user_id = ? AND post_id = ?', me.id, id);
+        else {
+          if (get('SELECT COUNT(*) n FROM saved WHERE user_id = ?', me.id).n >= 200) return fail(res, 400, 'حفظت كثير، احذف شي من المحفوظات');
+          run('INSERT OR IGNORE INTO saved(user_id, post_id, created_at) VALUES (?, ?, ?)', me.id, id, now());
+        }
+      }
+      return sendJson(res, 200, extrasView(post, me, false));
+    }
+
     if (method === 'POST' && action === '/block') {
       if (post.user_id === me.id) return fail(res, 400, 'هاي رسالتك');
       run('INSERT OR IGNORE INTO blocks(blocker, blocked, created_at) VALUES (?, ?, ?)', me.id, post.user_id, now());
@@ -485,6 +573,7 @@ async function api(req, res, url, me) {
       run(`UPDATE replies SET status = 'removed', text = CASE WHEN reports > 0 THEN text ELSE '' END WHERE user_id = ?`, me.id);
       run('DELETE FROM votes WHERE user_id = ?', me.id);
       run('DELETE FROM unlocks WHERE user_id = ?', me.id);
+      run('DELETE FROM reactions WHERE user_id = ?', me.id); run('DELETE FROM poll_votes WHERE user_id = ?', me.id); run('DELETE FROM saved WHERE user_id = ?', me.id);
       run('DELETE FROM blocks WHERE blocker = ?', me.id);
       run('DELETE FROM sessions WHERE user_id = ?', me.id);
       run('DELETE FROM push_tokens WHERE user_id = ?', me.id);
@@ -552,6 +641,12 @@ function report(res, kind, id, me, reason, S) {
 }
 
 /* ---------- admin password: the one set from the dashboard wins over the install-time one ---------- */
+function makeHash(pw) { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(pw, salt, 32).toString('hex')}`; }
+function checkHash(pw, stored) {
+  const [salt, hash] = String(stored || '').split(':'); if (!salt || !hash) return false;
+  const got = crypto.scryptSync(pw, salt, 32), want = Buffer.from(hash, 'hex');
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
 function checkAdminPassword(pw) {
   const stored = getSettings().adminPassHash;
   if (stored) {
@@ -592,14 +687,70 @@ async function adminApi(req, res, url) {
   if (method === 'POST' && p === '/api/admin/login') {
     const body = await readJson(req, 2000);
     if (!rateLimit(`login:${clientIp(req)}`, 8, 15 * 60_000)) return fail(res, 429, 'محاولات كثيرة، جرّب بعد ربع ساعة');
-    if (!checkAdminPassword(String(body.password || ''))) return fail(res, 401, 'كلمة السر غلط');
+    const name = cleanText(body.name, 40);
+    let sess;
+    if (name) {   // a helper moderator
+      const mod = get('SELECT * FROM moderators WHERE name = ? AND active = 1', name);
+      if (!mod || !checkHash(String(body.password || ''), mod.pass_hash)) return fail(res, 401, 'الاسم أو كلمة السر غلط');
+      run('UPDATE moderators SET last_login = ? WHERE id = ?', now(), mod.id);
+      sess = { exp: now() + 12 * HOUR, role: 'mod', who: mod.name, modId: mod.id };
+    } else {
+      if (!checkAdminPassword(String(body.password || ''))) return fail(res, 401, 'كلمة السر غلط');
+      sess = { exp: now() + 7 * DAY, role: 'owner', who: 'المالك' };
+    }
     const tok = randomToken();
-    adminSessions.set(tok, now() + 7 * DAY);
-    res.setHeader('Set-Cookie', `ftt_admin=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${isHttps(req) ? '; Secure' : ''}`);
+    adminSessions.set(tok, sess);
+    audit(sess.who, 'دخل للوحة', '');
+    res.setHeader('Set-Cookie', `ftt_admin=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.round((sess.exp - now()) / 1000)}${isHttps(req) ? '; Secure' : ''}`);
+    return sendJson(res, 200, { ok: true, role: sess.role });
+  }
+  const sess = adminSession(req);
+  if (!sess) return fail(res, 401, 'سجّل دخول');
+  if (sess.role !== 'owner' && !MOD_ALLOWED.some((r) => r.test(`${method} ${p}`))) return fail(res, 403, 'هاي الصلاحية لصاحب التطبيق بس');
+  if (method === 'POST' && p !== '/api/admin/logout') {
+    const named = AUDIT_NAMES.find(([r]) => r.test(p));
+    if (named) res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      const target = p.replace(named[0], named[2]).replace(/^(post|reply)/, (k) => KIND_AR[k]);
+      audit(sess.who, p.replace(named[0], named[1]), named[2] ? target : '');
+    });
+  }
+  let m0;
+
+  if (method === 'GET' && p === '/api/admin/me') return sendJson(res, 200, { role: sess.role, who: sess.who });
+  if (method === 'POST' && p === '/api/admin/weekly') return sendJson(res, 200, { report: weeklyReport(true) });
+
+  /* ----- helper moderators (owner only) ----- */
+  if (method === 'GET' && p === '/api/admin/mods') {
+    const mods = all('SELECT id, name, active, created_at, last_login FROM moderators ORDER BY id').map((x) => ({
+      ...x, actions: get('SELECT COUNT(*) n FROM audit_log WHERE who = ? AND at > ?', x.name, now() - 30 * DAY).n }));
+    const who = url.searchParams.get('who') || '';
+    const log = all(`SELECT * FROM audit_log ${who ? 'WHERE who = ?' : ''} ORDER BY id DESC LIMIT 200`, ...(who ? [who] : []));
+    return sendJson(res, 200, { mods, log });
+  }
+  if (method === 'POST' && p === '/api/admin/mods') {
+    const body = await readJson(req, 2000);
+    const name = cleanText(body.name, 40), pw = String(body.password || '');
+    if (name.length < 2 || name === 'المالك') return fail(res, 400, 'اكتب اسم للمشرف');
+    if (pw.length < 8) return fail(res, 400, 'كلمة سر المشرف لازم تكون ٨ أحرف أو أكثر');
+    if (get('SELECT 1 AS x FROM moderators WHERE name = ?', name)) return fail(res, 409, 'في مشرف بنفس الاسم');
+    run('INSERT INTO moderators(name, pass_hash, created_at) VALUES (?, ?, ?)', name, makeHash(pw), now());
+    return sendJson(res, 201, { ok: true });
+  }
+  if (method === 'POST' && (m0 = /^\/api\/admin\/mod\/(\d+)\/(disable|enable|delete|password)$/.exec(p))) {
+    const mod = get('SELECT * FROM moderators WHERE id = ?', int(m0[1]));
+    if (!mod) return fail(res, 404, 'غير موجود');
+    if (m0[2] === 'password') {
+      const body = await readJson(req, 2000);
+      if (String(body.password || '').length < 8) return fail(res, 400, 'كلمة السر لازم تكون ٨ أحرف أو أكثر');
+      run('UPDATE moderators SET pass_hash = ? WHERE id = ?', makeHash(String(body.password)), mod.id);
+    }
+    if (m0[2] === 'disable' || m0[2] === 'enable') run('UPDATE moderators SET active = ? WHERE id = ?', m0[2] === 'enable' ? 1 : 0, mod.id);
+    if (m0[2] === 'delete') run('DELETE FROM moderators WHERE id = ?', mod.id);
+    // a changed, disabled or deleted moderator is logged out everywhere
+    for (const [k, v] of adminSessions) if (v.modId === mod.id) adminSessions.delete(k);
     return sendJson(res, 200, { ok: true });
   }
-  if (!isAdmin(req)) return fail(res, 401, 'سجّل دخول');
-  let m0;
 
   if (method === 'GET' && p === '/api/admin/overview') {
     const t = now();
@@ -631,8 +782,10 @@ async function adminApi(req, res, url) {
     const recent = all(`SELECT id, text, cat, image, locked, up, down, reports, status, user_id, created_at, expires_at,
       (SELECT COUNT(*) FROM unlocks u WHERE u.post_id = posts.id) AS opens FROM posts ORDER BY id DESC LIMIT 60`)
       .map((x) => ({ ...x, image: x.image ? `/u/${x.image}` : null }));
-    const settings = { ...getSettings() }; delete settings.adminPassHash; delete settings.adminUserId; delete settings.lastBackup;
-    return sendJson(res, 200, { stats, queue, images, recent, settings, reasons: REASONS, categories: CATEGORIES });
+    const settings = { ...getSettings() }; delete settings.adminPassHash; delete settings.adminUserId; delete settings.lastBackup; delete settings.shareSecret;
+    if (sess.role !== 'owner') for (const k of Object.keys(settings)) if (k !== 'testMode') delete settings[k];
+    let weekly = null; try { weekly = JSON.parse(getSettings().weeklyReport || 'null'); } catch {}
+    return sendJson(res, 200, { stats, queue, images, recent, settings, reasons: REASONS, categories: CATEGORIES, weekly, role: sess.role, who: sess.who });
   }
 
   if (method === 'POST' && (m0 = /^\/api\/admin\/image\/(\d+)\/(approve|reject)$/.exec(p))) {
@@ -676,7 +829,7 @@ async function adminApi(req, res, url) {
     const salt = crypto.randomBytes(16).toString('hex');
     setSetting('adminPassHash', `${salt}:${crypto.scryptSync(next, salt, 32).toString('hex')}`);
     const mine = parseCookies(req).ftt_admin;
-    for (const k of [...adminSessions.keys()]) if (k !== mine) adminSessions.delete(k);   // log out every other device
+    for (const [k, v] of [...adminSessions]) if (k !== mine && v.role === 'owner') adminSessions.delete(k);   // log out every other owner device
     return sendJson(res, 200, { ok: true });
   }
 
@@ -788,7 +941,7 @@ async function adminApi(req, res, url) {
     if (q) { conds.push('p.text LIKE ?'); args.push(`%${q}%`); }
     if (st === 'live') { conds.push(`p.status = 'live' AND p.expires_at > ?`); args.push(now()); }
     else if (st !== 'all') { conds.push('p.status = ?'); args.push(st); }
-    if (st === 'official') { conds.pop(); args.pop(); conds.push('p.official = 1'); }
+    if (st === 'official') { conds.pop(); args.pop(); conds.push(`p.official = 1 AND p.status != 'removed'`); }
     if (cat === 'locked') conds.push('p.locked = 1'); else if (CATEGORIES[cat]) { conds.push('p.cat = ?'); args.push(cat); }
     const rows = all(`SELECT p.id, p.text, p.cat, p.image, p.locked, p.official, p.reach_km, p.biz_id, p.up, p.down, p.reports, p.status, p.user_id,
         p.created_at, p.expires_at, p.lat, p.lng, (SELECT COUNT(*) FROM replies r WHERE r.post_id = p.id) AS replies,
@@ -823,10 +976,20 @@ async function adminApi(req, res, url) {
     if (body.spot !== 'all' && !validCoords(lat, lng)) return fail(res, 400, 'اختار المكان');
     let image = null;
     if (body.image) { const r = saveImage(body.image); if (r.error) return fail(res, 400, r.error); image = r.name; }
-    const t = now(), days = Math.min(60, Math.max(1, int(body.days, 3)));
-    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, official, reach_km, image_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ok')`,
-      SYSTEM_ID, CATEGORIES[body.cat] ? body.cat : 'alert', text, image, validCoords(lat, lng) ? lat : 0, validCoords(lat, lng) ? lng : 0, t, t + days * DAY, reach);
-    return sendJson(res, 201, { ok: true, id: Number(r.lastInsertRowid) });
+    const days = Math.min(60, Math.max(1, int(body.days, 3)));
+    // optional: publish later (up to 60 days ahead)
+    const at = num(body.at, 0), later = at > now() + 60_000;
+    if (later && at > now() + 60 * DAY) return fail(res, 400, 'أبعد موعد مسموح بعد ٦٠ يوم');
+    const t = later ? Math.round(at) : now();
+    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, official, reach_km, image_state, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ok', ?)`,
+      SYSTEM_ID, CATEGORIES[body.cat] ? body.cat : 'alert', text, image, validCoords(lat, lng) ? lat : 0, validCoords(lat, lng) ? lng : 0, t, t + days * DAY, reach, later ? 'scheduled' : 'live');
+    return sendJson(res, 201, { ok: true, id: Number(r.lastInsertRowid), scheduled: later });
+  }
+  if (method === 'POST' && (m0 = /^\/api\/admin\/schedule\/(\d+)\/cancel$/.exec(p))) {
+    const row = get(`SELECT * FROM posts WHERE id = ? AND status = 'scheduled'`, int(m0[1]));
+    if (!row) return fail(res, 404, 'الإعلان مش مجدول أو انتشر');
+    deleteImage(row.image); run('DELETE FROM posts WHERE id = ?', row.id);
+    return sendJson(res, 200, { ok: true });
   }
 
   /* ----- shops (verified, paid) ----- */
@@ -1026,10 +1189,49 @@ function sweep() {
          OR (kind='reply' AND target_id IN (SELECT r.id FROM replies r JOIN posts p ON p.id = r.post_id WHERE p.expires_at <= ?))`, old, old);
     run('DELETE FROM posts WHERE expires_at <= ?', old);   // replies + votes cascade
   });
-  for (const [k, exp] of adminSessions) if (exp < t) adminSessions.delete(k);
+  for (const [k, v] of adminSessions) if (v.exp < t) adminSessions.delete(k);
+  run('DELETE FROM audit_log WHERE at < ?', t - 180 * DAY);
 }
 sweep();
 setInterval(sweep, 5 * 60_000).unref();
+
+/* ---------- scheduled announcements go live on time ---------- */
+function publishScheduled() {
+  const n = run(`UPDATE posts SET status = 'live' WHERE status = 'scheduled' AND created_at <= ?`, now()).changes;
+  if (n) console.log(`published ${n} scheduled announcement(s)`);
+}
+publishScheduled();
+setInterval(publishScheduled, 60_000).unref();
+
+/* ---------- weekly report: every Sunday morning (Palestine time) to the owner's phone and the dashboard ---------- */
+function weeklyReport(force = false) {
+  const local = new Date(now() + 2 * HOUR);
+  const weekKey = dayKey(now() - local.getUTCDay() * DAY);   // the Sunday that starts this week
+  if (!force && (local.getUTCDay() !== 0 || local.getUTCHours() < 9 || getSettings().weeklyReportKey === weekKey)) return null;
+  const t = now(), w = t - 7 * DAY, w2 = t - 14 * DAY;
+  const cnt = (sql, ...a) => get(sql, ...a).n;
+  const r = {
+    at: t, from: dayKey(w), to: dayKey(t - DAY),
+    newUsers: cnt(`SELECT COUNT(*) n FROM users WHERE created_at > ? AND token_hash != 'system:hon'`, w),
+    newUsersPrev: cnt(`SELECT COUNT(*) n FROM users WHERE created_at > ? AND created_at <= ? AND token_hash != 'system:hon'`, w2, w),
+    posts: cnt('SELECT COUNT(*) n FROM posts WHERE created_at > ? AND official = 0', w),
+    postsPrev: cnt('SELECT COUNT(*) n FROM posts WHERE created_at > ? AND created_at <= ? AND official = 0', w2, w),
+    replies: cnt('SELECT COUNT(*) n FROM replies WHERE created_at > ?', w),
+    activeAvg: Math.round(cnt('SELECT COUNT(*) n FROM daily_active WHERE day >= ?', dayKey(w)) / 7),
+    reports: cnt('SELECT COUNT(*) n FROM reports WHERE created_at > ?', w),
+    banned: cnt('SELECT COUNT(*) n FROM banned_devices WHERE created_at > ?', w),
+    income: cnt('SELECT COALESCE(SUM(amount), 0) n FROM payments WHERE created_at > ?', w),
+    topCat: get('SELECT cat, COUNT(*) n FROM posts WHERE created_at > ? AND official = 0 GROUP BY cat ORDER BY n DESC LIMIT 1', w)?.cat || null,
+    modActions: cnt(`SELECT COUNT(*) n FROM audit_log WHERE at > ? AND who != 'المالك' AND action != 'دخل للوحة'`, w),
+  };
+  setSetting('weeklyReport', JSON.stringify(r)); setSetting('weeklyReportKey', weekKey);
+  const pct = (a, b) => (b ? `${a >= b ? '▲' : '▼'}${Math.abs(Math.round(((a - b) / b) * 100))}٪` : '');
+  const adminId = int(getSettings().adminUserId, 0);
+  if (adminId) notifyUsers([adminId], { title: '📊 هون: تقرير الأسبوع',
+    body: `${r.newUsers} مستخدم جديد ${pct(r.newUsers, r.newUsersPrev)} · ${r.posts} رسالة ${pct(r.posts, r.postsPrev)} · معدل ${r.activeAvg} باليوم${r.income ? ` · دخل ${r.income} ₪` : ''}`, url: '/admin' });
+  return r;
+}
+setInterval(() => { try { weeklyReport(); } catch (e) { console.error(e); } }, 30 * 60_000).unref();
 
 /* ---------- watchdog: tell the owner's phone when something needs attention ---------- */
 const ownerAlerted = new Map();   // key → last time (so the same problem pings at most every 6 hours)

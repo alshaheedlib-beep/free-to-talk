@@ -4,10 +4,12 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COLORS = { ask: 'var(--c-ask)', alert: 'var(--c-alert)', lost: 'var(--c-lost)', offer: 'var(--c-offer)', chat: 'var(--c-chat)' };
 const CATS = { ask: 'سؤال', alert: 'تنبيه', lost: 'مفقودات', offer: 'عرض', chat: 'دردشة' };
-const STATUS = { live: 'ظاهرة', hidden: 'مخفية — بانتظارك', removed: 'محذوفة' };
+const STATUS = { live: 'ظاهرة', hidden: 'مخفية — بانتظارك', removed: 'محذوفة', scheduled: '⏰ مجدولة' };
 const DEFAULTS = { imageReview: 'new', postTtlHours: 24, reportsToHide: 3, downvotesToHide: 5, postsPerHour: 5, repliesPerHour: 30 };
 const PAGES = { overview: 'الرئيسية', reports: 'البلاغات', photos: 'مراجعة الصور', posts: 'الرسائل', devices: 'الأجهزة',
-  shops: 'المحلات', announce: 'إعلانات هون', settings: 'الإعدادات', system: 'النظام' };
+  shops: 'المحلات', announce: 'إعلانات هون', mods: 'المشرفين وسجل العمليات', settings: 'الإعدادات', system: 'النظام' };
+const MOD_PAGES = ['reports', 'photos'];
+let role = 'owner';
 const nf = new Intl.NumberFormat('ar-EG');
 const n = (x) => nf.format(Math.round(x || 0));
 const when = (ts) => new Date(ts).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -27,7 +29,9 @@ const ask = (msg) => confirm(msg);
 /* ================= routing ================= */
 let page = 'overview', ov = null;
 function go(p) {
-  if (!PAGES[p]) p = 'overview';
+  if (!PAGES[p]) p = role === 'mod' ? 'reports' : 'overview';
+  if (role === 'mod' && !MOD_PAGES.includes(p)) p = 'reports';
+  if (location.hash.slice(1) !== p) history.replaceState(null, '', `#${p}`);
   page = p;
   $$('[data-page]').forEach((s) => (s.hidden = s.dataset.page !== p));
   $$('[data-go]').forEach((a) => a.classList.toggle('on', a.dataset.go === p));
@@ -51,6 +55,7 @@ async function loadPage() {
     if (page === 'shops') await loadShops();
     if (page === 'announce') await loadAnnouncements();
     if (page === 'system') await loadSystem();
+    if (page === 'mods') await loadMods();
   } catch (e) { if (e.status === 401) return showLogin(); toast(e.message); }
 }
 function showLogin() { $('#login').hidden = false; $('#panel').hidden = true; $('#pw').focus(); }
@@ -60,6 +65,8 @@ let sysWarn = 0;
 async function loadOverview() {
   ov = await api('/api/admin/overview');
   $('#login').hidden = true; $('#panel').hidden = false;
+  if (ov.role !== role) { role = ov.role; document.body.classList.toggle('is-mod', role === 'mod'); if (role === 'mod' && !MOD_PAGES.includes(page)) return go('reports'); }
+  $('#pageTitle').innerHTML = `${PAGES[page]}${role === 'mod' ? `<span class="who-badge">· ${esc(ov.who)} (مشرف)</span>` : ''}`;
   const setBadge = (k, v) => $$(`[data-badge="${k}"]`).forEach((b) => (b.textContent = v ? n(v) : ''));
   setBadge('reports', ov.queue.length); setBadge('photos', ov.images.length); setBadge('system', sysWarn);
   setBadge('more', ov.images.length + sysWarn);
@@ -183,6 +190,7 @@ function lineChart(el, values, labels, { unit = '' } = {}) {
 }
 
 async function loadStats() {
+  renderWeekly();
   const st = await api('/api/admin/stats'), s = ov.stats, t = st.total;
   const labels = st.days.map(dayLabel);
   const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -345,18 +353,25 @@ document.addEventListener('click', async (e) => {
 async function loadAnnouncements() {
   const { posts } = await api('/api/admin/posts?status=official');
   $('#announceList').innerHTML = posts.length ? posts.map((x) => itemHtml({ ...x, kind: 'post' },
-    `<span class="pill">${x.reach_km ? `📍 ${n(x.reach_km)} كم حوالين المكان` : '🌍 لكل المناطق'}</span><button data-extend="${x.id}">⏳ تمديد</button>`)).join('')
+    `<span class="pill">${x.reach_km ? `📍 ${n(x.reach_km)} كم حوالين المكان` : '🌍 لكل المناطق'}</span>${x.status === 'scheduled'
+      ? `<span class="pill navy">⏰ بينتشر ${when(x.created_at)}</span><button class="bad" data-cancel="${x.id}">إلغاء الجدولة</button>` : `<button data-extend="${x.id}">⏳ تمديد</button>`}`)).join('')
     : '<div class="empty">لسا ما نشرت إعلانات.</div>';
 }
 $('#announceForm').image.addEventListener('change', (e) => ($('#annImgName').textContent = e.target.files[0]?.name || ''));
+$('#announceForm').when.addEventListener('change', (e) => {
+  const later = e.target.value === 'later'; $('.when-at').hidden = !later; e.target.form.at.required = later;
+  if (later && !e.target.form.at.value) { const d = new Date(Date.now() + 3600000); d.setMinutes(0, 0, 0); e.target.form.at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+});
 $('#announceForm').spot.addEventListener('change', (e) => { e.target.form.reach.disabled = e.target.value === 'all'; });
 $('#announceForm').addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]');
   const body = { text: f.text.value, spot: f.spot.value, reach: +f.reach.value, days: +f.days.value, cat: f.cat.value };
+  if (f.when.value === 'later') { body.at = new Date(f.at.value).getTime(); if (!(body.at > Date.now())) return toast('اختار وقت بالمستقبل'); }
   try {
     btn.disabled = true;
     if (f.image.files[0]) body.image = await shrinkImage(f.image.files[0]);
-    await api('/api/admin/announce', body); f.reset(); f.reach.disabled = false; $('#annImgName').textContent = ''; toast('انتشر الإعلان 📣'); loadAnnouncements();
+    const r = await api('/api/admin/announce', body); f.reset(); f.reach.disabled = false; $('#annImgName').textContent = ''; $('.when-at').hidden = true;
+    toast(r.scheduled ? `⏰ انجدول، رح ينتشر ${when(body.at)}` : 'انتشر الإعلان 📣'); loadAnnouncements();
   } catch (er) { toast(er.message); } finally { btn.disabled = false; }
 });
 function shrinkImage(file, max = 1280) {
@@ -435,9 +450,15 @@ $('#keyFile').addEventListener('change', async (e) => {
 });
 
 /* ================= login / start ================= */
+$('#modToggle').addEventListener('click', () => {
+  const show = $('#modName').hidden; $('#modName').hidden = !show; $('#modName').required = show;
+  $('#modToggle').textContent = show ? 'دخول صاحب التطبيق' : 'دخول كمشرف مساعد';
+  (show ? $('#modName') : $('#pw')).focus();
+});
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('#loginErr').hidden = true;
-  try { await api('/api/admin/login', { password: $('#pw').value }); $('#pw').value = ''; go(location.hash.slice(1) || 'overview'); }
+  const body = { password: $('#pw').value }; if (!$('#modName').hidden) body.name = $('#modName').value.trim();
+  try { const r = await api('/api/admin/login', body); $('#pw').value = ''; role = r.role; document.body.classList.toggle('is-mod', role === 'mod'); go(location.hash.slice(1) || (role === 'mod' ? 'reports' : 'overview')); }
   catch (er) { $('#loginErr').textContent = er.message; $('#loginErr').hidden = false; }
 });
 $('#logout').addEventListener('click', async () => { await api('/api/admin/logout', {}); location.reload(); });
@@ -446,3 +467,65 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 // check the system once so its warning badge shows everywhere
 api('/api/admin/system').then((d) => { sysWarn = ((d.lastBackup && Date.now() - d.lastBackup < 26 * 3600000) ? 0 : 1) + (d.push ? 0 : 1) + (d.passwordSetHere ? 0 : 1); }).catch(() => {}).finally(() => go(location.hash.slice(1) || 'overview'));
 setInterval(() => { if (!document.hidden && !$('#panel').hidden && ['overview', 'reports', 'photos'].includes(page)) loadPage(); }, 60_000);
+
+/* ================= scheduled: cancel ================= */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-cancel]'); if (!b) return;
+  if (!ask('إلغاء هالإعلان المجدول؟')) return;
+  try { await api(`/api/admin/schedule/${b.dataset.cancel}/cancel`, {}); toast('انلغى'); loadAnnouncements(); } catch (er) { toast(er.message); }
+});
+
+/* ================= weekly report ================= */
+function renderWeekly() {
+  const w = ov?.weekly, el = $('#weekly');
+  if (!el || role === 'mod') return;
+  const tr = (a, b) => (b ? `<em class="${a >= b ? 'up' : 'down'}">${a >= b ? '▲' : '▼'}${n(Math.abs(((a - b) / b) * 100))}٪</em>` : '');
+  el.hidden = false;
+  el.innerHTML = w ? `<h3>📊 تقرير الأسبوع <small class="muted">${new Date(w.from).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })} – ${new Date(w.to).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}</small><button class="ghost small" id="weeklyNow" type="button">حدّث</button></h3>
+    <div class="wk">
+      <div><b>${n(w.newUsers)}${tr(w.newUsers, w.newUsersPrev)}</b><span>مستخدمين جداد</span></div>
+      <div><b>${n(w.posts)}${tr(w.posts, w.postsPrev)}</b><span>رسائل</span></div>
+      <div><b>${n(w.replies)}</b><span>ردود</span></div>
+      <div><b>${n(w.activeAvg)}</b><span>معدل الناس باليوم</span></div>
+      <div><b>${n(w.reports)}</b><span>بلاغات</span></div>
+      <div><b>${n(w.banned)}</b><span>أجهزة انوقفت</span></div>
+      <div><b>${n(w.income)} ₪</b><span>دخل</span></div>
+      <div><b>${w.topCat ? CATS[w.topCat] : '—'}</b><span>أكثر نوع رسائل</span></div>
+      ${w.modActions ? `<div><b>${n(w.modActions)}</b><span>عمليات المشرفين</span></div>` : ''}
+    </div>`
+    : `<h3>📊 تقرير الأسبوع<button class="ghost small" id="weeklyNow" type="button">اعمله هلأ</button></h3><p class="muted" style="margin:6px 0 0">كل يوم أحد الصبح بيوصلك ملخص الأسبوع على جوالك وبيظهر هون.</p>`;
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.id !== 'weeklyNow') return;
+  try { const r = await api('/api/admin/weekly', {}); ov.weekly = r.report; renderWeekly(); toast('تحدّث التقرير ✓'); } catch (er) { toast(er.message); }
+});
+
+/* ================= moderators & log ================= */
+const ACT_ICON = (a) => (/حذف|أوقف|أخفى/.test(a) ? '🔴' : /سمح|رجّع|ألغى/.test(a) ? '🟢' : /دخل/.test(a) ? '🔑' : '⚪');
+async function loadMods() {
+  const who = $('#logWho').value;
+  const d = await api(`/api/admin/mods${who ? `?who=${encodeURIComponent(who)}` : ''}`);
+  $('#modList').innerHTML = d.mods.length ? d.mods.map((m) => `<div class="item" style="--c:${m.active ? 'var(--c-ask)' : 'var(--line)'}" data-mod="${m.id}">
+      <div class="mod-row"><h4>🧑‍⚖️ ${esc(m.name)}</h4><span class="pill ${m.active ? 'green' : 'gray'}">${m.active ? 'فعّال' : 'موقوف'}</span>
+        <span class="muted" style="font-size:.82rem">${m.last_login ? `آخر دخول ${ago(m.last_login)}` : 'لسا ما دخل'} · ${n(m.actions)} عملية بآخر ٣٠ يوم</span></div>
+      <div class="acts" style="margin-top:8px">${m.active ? '<button data-ma="disable">إيقاف مؤقت</button>' : '<button class="ok" data-ma="enable">تفعيل</button>'}
+        <button data-ma="password">كلمة سر جديدة</button><button class="bad" data-ma="delete">حذف</button></div></div>`).join('')
+    : '<div class="empty">لسا ما في مشرفين. أضف واحد من فوق إذا بدك حدا يساعدك بالبلاغات.</div>';
+  const names = ['المالك', ...d.mods.map((m) => m.name)];
+  $('#logWho').innerHTML = `<option value="">الكل</option>${names.map((x) => `<option ${x === who ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
+  $('#auditLog').innerHTML = d.log.length ? `<thead><tr><th>الوقت</th><th>مين</th><th>شو عمل</th><th>على شو</th></tr></thead><tbody>${d.log.map((l) =>
+    `<tr><td>${when(l.at)}</td><td>${esc(l.who)}</td><td>${ACT_ICON(l.action)} ${esc(l.action)}</td><td>${esc(l.target || '')}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="muted" style="text-align:center;padding:20px">السجل فاضي</td></tr></tbody>';
+}
+$('#logWho').addEventListener('change', () => loadMods().catch((er) => toast(er.message)));
+$('#modForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  try { await api('/api/admin/mods', { name: f.name.value.trim(), password: f.password.value }); f.reset(); toast('انضاف المشرف ✓'); loadMods(); } catch (er) { toast(er.message); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ma]'); if (!b) return;
+  const id = b.closest('[data-mod]').dataset.mod, a = b.dataset.ma; let body = {};
+  if (a === 'password') { const pw = prompt('كلمة السر الجديدة للمشرف (٨ أحرف أو أكثر)'); if (!pw) return; body = { password: pw }; }
+  if (a === 'delete' && !ask('حذف هالمشرف؟ سجل عملياته بيضل محفوظ.')) return;
+  try { await api(`/api/admin/mod/${id}/${a}`, body); toast('تم ✓'); loadMods(); } catch (er) { toast(er.message); }
+});
