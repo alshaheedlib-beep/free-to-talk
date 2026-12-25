@@ -1,6 +1,3 @@
-// Fonts load in the background, so the first screen never waits on Google.
-(() => { const l = document.createElement('link'); l.rel = 'stylesheet';
-  l.href = 'https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap'; document.head.appendChild(l); })();
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ar = (n) => Number(n).toLocaleString('ar-EG');
@@ -61,6 +58,7 @@ function showSheet(id) {
 function closeSheet() {
   // closing the welcome in any way counts as "seen" — then find where you are
   if (openSheet === '#welcomeSheet') { store.set('ftt.welcomed', true); if (!state.loc) setTimeout(locate, 0); }
+  if (openSheet === '#termsSheet' && !state.loc) setTimeout(locate, 0);
   // leaving the restore screen without restoring: carry on as usual
   if (openSheet === '#restoreSheet' && !state.loc) setTimeout(() => (store.get('ftt.welcomed') ? locate() : openWelcome()), 0);
   if (openSheet) $(openSheet).hidden = true;
@@ -251,6 +249,7 @@ function cardHtml(p, { inThread = false } = {}) {
     </div>
     <p class="card-text">${esc(p.text)}</p>
     ${p.image ? `<img class="card-img" src="${p.image}" alt="صورة مرفقة بالرسالة" loading="lazy">` : ''}
+    ${p.imageHeld ? `<div class="img-held">🕓 ${p.mine ? 'صورتك بانتظار المراجعة، وبتظهر للناس بعد الموافقة' : 'في صورة بانتظار المراجعة'}</div>` : ''}
     <div class="card-foot">
       <div class="vote">
         <button class="up ${p.myVote === 1 ? 'on' : ''}" data-act="up" aria-label="مفيدة" ${p.mine ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
@@ -469,6 +468,7 @@ $('#composeSend').addEventListener('click', async () => {
     if (state.sort !== 'new' || (state.cat && state.cat !== r.post.cat)) loadFeed({ silent: true }); else renderFeed({ widerCount: 0 });
     state.me.livePosts++;
   } catch (e) {
+    if (e.status === 428) { openTerms(() => showSheet('#composeSheet')); return; }
     err.textContent = e.message; err.hidden = false;
   } finally {
     btn.disabled = false; btn.textContent = 'بُث الرسالة';
@@ -515,7 +515,7 @@ $('#replyForm').addEventListener('submit', async (e) => {
   const input = $('#replyText'); const text = input.value.trim(); if (!text) return;
   input.disabled = true;
   try { await api(`/api/posts/${state.thread.id}/replies`, { method: 'POST', body: { text } }); input.value = ''; await loadReplies(); askNotificationsOnce(); }
-  catch (er) { toast(er.message); }
+  catch (er) { if (er.status === 428) { const t = state.thread; openTerms(() => openThread(t)); } else toast(er.message); }
   finally { input.disabled = false; input.focus(); }
 });
 
@@ -757,6 +757,41 @@ function openRestoreWith(code) {
   return true;
 }
 
+/* ---------- terms ---------- */
+document.addEventListener('change', (e) => {
+  if (!e.target.classList.contains('agree-box')) return;
+  const sheet = e.target.closest('.sheet');
+  const btn = sheet.querySelector('#welcomeDone, #termsOk');
+  if (btn) btn.disabled = !e.target.checked;
+});
+async function acceptTerms() {
+  try { await api('/api/account/terms', { method: 'POST', body: {} }); state.me.termsAccepted = true; store.set('ftt.me', state.me); return true; }
+  catch (e) { toast(e.message); return false; }
+}
+let afterTerms = null;
+function openTerms(then) {
+  afterTerms = then || null;
+  $$('#termsSheet .agree-box').forEach((b) => (b.checked = false)); $('#termsOk').disabled = true;
+  showSheet('#termsSheet');
+}
+$('#termsOk').addEventListener('click', async () => {
+  if (!(await acceptTerms())) return;
+  const then = afterTerms; afterTerms = null;
+  closeSheet(); if (!state.loc) locate();
+  if (then) then();
+});
+
+/* ---------- delete account ---------- */
+$('#deleteAccount').addEventListener('click', () => showSheet('#deleteSheet'));
+$('#deleteGo').addEventListener('click', async () => {
+  const b = $('#deleteGo'); b.disabled = true;
+  try {
+    await api('/api/account/delete', { method: 'POST', body: {} });
+    for (const k of ['ftt.code', 'ftt.welcomed', 'ftt.push', 'ftt.feed', 'ftt.me', 'ftt.askedPush', 'ftt.spot', 'ftt.ttl']) store.set(k, null);
+    toast('انحذف حسابك. مع السلامة 👋'); setTimeout(() => location.replace('/'), 900);
+  } catch (e) { toast(e.message); b.disabled = false; }
+});
+
 // First time on this phone: say hello and hand over the code.
 async function openWelcome() {
   showSheet('#welcomeSheet');
@@ -766,7 +801,10 @@ async function openWelcome() {
     $('#welcomeSheet .copy-btn').hidden = !code;
   } catch { $('#welcomeCode').textContent = '—'; }
 }
-$('#welcomeDone').addEventListener('click', () => { store.set('ftt.welcomed', true); closeSheet(); if (!state.loc) locate(); });
+$('#welcomeDone').addEventListener('click', async () => {
+  if (!(await acceptTerms())) return;
+  store.set('ftt.welcomed', true); closeSheet(); if (!state.loc) locate();
+});
 
 // Typing the code: capitals + dashes as you go.
 $('#restoreInput').addEventListener('input', (e) => {
@@ -818,8 +856,13 @@ async function start() {
   }
   renderFilters();
   const scanned = readHashCode();
+  const wantsDelete = location.hash === '#delete';
+  if (wantsDelete) history.replaceState(null, '', location.pathname + location.search);
   if (scanned && openRestoreWith(scanned)) { /* restore sheet is open */ }
-  else if (!store.get('ftt.welcomed')) openWelcome(); else locate();
+  else if (!store.get('ftt.welcomed')) openWelcome();
+  else if (wantsDelete) { locate(); setTimeout(() => showSheet('#deleteSheet'), 300); }
+  else if (!state.me.termsAccepted) openTerms();
+  else locate();
   registerPush();
   openFromLink();
   // keep the board fresh while the app is open

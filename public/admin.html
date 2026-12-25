@@ -6,7 +6,6 @@
 <meta name="robots" content="noindex">
 <title>لوحة التحكم — هون</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/admin.css">
 </head>
@@ -32,14 +31,62 @@
 
     <nav class="tabs">
       <button data-tab="queue" class="on">البلاغات <b id="qCount"></b></button>
+      <button data-tab="images">الصور <b id="iCount"></b></button>
       <button data-tab="recent">آخر الرسائل</button>
       <button data-tab="settings">الإعدادات</button>
+      <button data-tab="system">النظام</button>
     </nav>
 
     <div data-pane="queue" id="queue"></div>
+    <div data-pane="images" id="images" hidden></div>
+    <div data-pane="system" id="system" hidden>
+      <div class="sys-grid" id="sysCards"></div>
+
+      <section class="sys-box">
+        <h3>💾 النسخ الاحتياطي</h3>
+        <p class="muted">نسخة كاملة من قاعدة البيانات بتنعمل لحالها كل يوم، وبنحتفظ بآخر ١٤ نسخة على السيرفر. نزّل نسخة على جهازك كل فترة، لأنها بتحميك لو صار إشي للسيرفر نفسه.</p>
+        <button class="primary small" id="backupNow" type="button">اعمل نسخة هلأ</button>
+        <ul class="backups" id="backups"></ul>
+      </section>
+
+      <section class="sys-box">
+        <h3>🔑 كلمة سر اللوحة</h3>
+        <p class="muted">لما تغيّرها، كل الأجهزة الثانية الداخلة على اللوحة بتطلع.</p>
+        <form id="pwForm" class="pw-form">
+          <input type="password" name="current" placeholder="كلمة السر الحالية" autocomplete="current-password" required>
+          <input type="password" name="next" placeholder="كلمة السر الجديدة (١٠ أحرف أو أكثر)" autocomplete="new-password" minlength="10" required>
+          <input type="password" name="again" placeholder="أعد كتابة الجديدة" autocomplete="new-password" minlength="10" required>
+          <button class="primary small" type="submit">غيّر كلمة السر</button>
+        </form>
+      </section>
+
+      <section class="sys-box">
+        <h3>🔔 مفتاح الإشعارات (Firebase)</h3>
+        <p class="muted" id="pushState"></p>
+        <ol class="steps">
+          <li>بـ Firebase: ⚙️ ← Project settings ← Service accounts ← <b>Manage service account permissions</b>.</li>
+          <li>افتح الحساب اللي بيبدأ بـ <code>firebase-adminsdk</code> ← تبويب <b>Keys</b> ← احذف المفتاح القديم 🗑️.</li>
+          <li>ارجع لـ Firebase واضغط <b>Generate new private key</b>.</li>
+          <li>ارفع الملف الجديد هون:</li>
+        </ol>
+        <label class="primary small file-btn">اختار ملف المفتاح (.json)<input type="file" id="keyFile" accept=".json,application/json" hidden></label>
+      </section>
+
+      <section class="sys-box">
+        <h3>⚠️ آخر الأخطاء</h3>
+        <div id="errors"></div>
+      </section>
+    </div>
     <div data-pane="recent" id="recent" hidden></div>
     <form data-pane="settings" id="settings" hidden>
       <label class="row"><input type="checkbox" name="testMode"> <span>الأماكن التجريبية (للتجربة بدون GPS — طفّيها عند الإطلاق)</span></label>
+      <label>مراجعة الصور قبل ما تظهر للناس
+        <select name="imageReview">
+          <option value="new">صور الحسابات الجديدة بس (أقل من ٣ أيام أو سمعة أقل من ٣)</option>
+          <option value="all">كل الصور</option>
+          <option value="off">بدون مراجعة</option>
+        </select>
+      </label>
       <div class="grid">
         <label>مدة بقاء الرسالة (ساعات)<input type="number" name="postTtlHours" min="1" max="72"></label>
         <label>عدد البلاغات لإخفاء الرسالة<input type="number" name="reportsToHide" min="1"></label>

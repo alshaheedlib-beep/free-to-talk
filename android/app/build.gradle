@@ -18,13 +18,23 @@ android {
         minSdk 26
         targetSdk 35
         versionCode runNumber
-        versionName "0.1.${runNumber}"
+        versionName "1.0.${runNumber}"
         // The whole app lives on the server: change the site and every installed app updates instantly.
         buildConfigField 'String', 'APP_URL', '"https://talk.alshaheed.ps/"'
         buildConfigField 'String', 'APP_HOST', '"talk.alshaheed.ps"'
     }
 
     signingConfigs {
+        // Private upload key for Google Play. Its password lives only in the GitHub secret ANDROID_KEY_PASS.
+        release {
+            def ks = System.getenv('HON_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('HON_KEY_PASS')
+                keyAlias 'hon'
+                keyPassword System.getenv('HON_KEY_PASS')
+            }
+        }
         // Test key, kept in the repo so every APK has the same signature and installs over the previous one.
         // Before Google Play we switch to a private upload key stored as a GitHub secret.
         test {
@@ -38,7 +48,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.test
+            // The private key (decrypted on GitHub from release.keystore.enc) when available, else the test key.
+            signingConfig System.getenv('HON_KEYSTORE') ? signingConfigs.release : signingConfigs.test
         }
         debug { signingConfig signingConfigs.test }
     }

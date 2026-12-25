@@ -11,8 +11,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="هون">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="/fonts/readex-pro.woff2" as="font" type="font/woff2" crossorigin>
 <style>html,body{background:#f5f2ea;margin:0}@media (prefers-color-scheme:dark){html,body{background:#0d1426}}</style>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -177,6 +176,34 @@
     </div>
   </div>
   <button class="ghost" id="clearBlocks">إلغاء كل الحظر اللي عملته</button>
+  <div class="me-links"><a href="/privacy" target="_blank">سياسة الخصوصية</a><a href="/terms" target="_blank">شروط الاستخدام</a></div>
+  <button class="danger-link" id="deleteAccount">حذف حسابي</button>
+</section>
+
+<section class="sheet" id="termsSheet" hidden aria-label="شروط الاستخدام">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>قبل ما تكمّل 🤝</h2></div>
+  <p class="muted">هون مجهول عشان تحكي براحتك، مش عشان تأذي حدا. <b>ما في تسامح مع الإساءة:</b> المحتوى المسيء بينحذف، والجهاز اللي نشره بينوقف.</p>
+  <ul class="rules">
+    <li>🚫 لا شتائم ولا تحرّش ولا تهديد</li>
+    <li>🙈 لا أسماء ولا أرقام ولا صور لناس بدون إذنهم</li>
+    <li>🔞 لا محتوى جنسي، ولا إشي مخالف للقانون</li>
+    <li>🚩 شفت إشي مسيء؟ بلّغ عنه، وبنراجعه خلال ٢٤ ساعة</li>
+  </ul>
+  <label class="agree"><input type="checkbox" class="agree-box"><span>عمري ١٧ سنة أو أكثر، وبوافق على <a href="/terms" target="_blank">شروط الاستخدام</a> و<a href="/privacy" target="_blank">سياسة الخصوصية</a>.</span></label>
+  <button class="primary" id="termsOk" disabled>موافق</button>
+</section>
+
+<section class="sheet" id="deleteSheet" hidden aria-label="حذف الحساب">
+  <div class="grab"></div>
+  <div class="sheet-head">
+    <h2>حذف حسابك؟</h2>
+    <button class="icon-btn close" data-close aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <p class="muted">رح تنحذف <b>كل رسائلك وردودك وصورك</b>، ورمزك السري، وكل الأجهزة الداخلة على الحساب. <b>ما في رجعة</b>.</p>
+  <p class="hint">الرسائل اللي عليها بلاغات بتضل منها نسخة مخفية ٣٠ يوم للتحقيق بس. <a href="/delete-account" target="_blank">التفاصيل</a></p>
+  <button class="primary danger" id="deleteGo">نعم، احذف حسابي</button>
+  <button class="ghost" data-close style="margin-top:8px">لا، رجّعني</button>
 </section>
 
 <section class="sheet" id="welcomeSheet" hidden aria-label="أهلاً فيك">
@@ -188,7 +215,8 @@
     <div class="code-box big"><span id="welcomeCode" dir="ltr">••••-••••-••••</span><button class="copy-btn" data-copy="#welcomeCode">نسخ</button></div>
     <button class="ghost qr-save" data-save-qr>📥 احفظه كصورة فيها باركود</button>
     <p class="hint">لو غيّرت جوالك أو حذفت التطبيق، بتمسح الباركود أو بتكتب الرمز وبترجع حسابك ورسائلك. ما حدا بيشوفه غيرك، ولا تعطيه لحدا.</p>
-    <button class="primary" id="welcomeDone">حفظته، يلا نبلّش</button>
+    <label class="agree"><input type="checkbox" class="agree-box"><span>عمري ١٧ سنة أو أكثر، وبوافق على <a href="/terms" target="_blank">شروط الاستخدام</a> و<a href="/privacy" target="_blank">سياسة الخصوصية</a>. ما في تسامح مع الإساءة.</span></label>
+    <button class="primary" id="welcomeDone" disabled>حفظته، يلا نبلّش</button>
     <button class="ghost" data-open-restore>عندي رمز من جوال ثاني</button>
   </div>
 </section>

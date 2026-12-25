@@ -5,3 +5,6 @@ uploads/*
 !uploads/.gitkeep
 .env
 *.log
+backups/
+firebase-key.json
+*.keystore.b64

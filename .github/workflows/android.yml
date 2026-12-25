@@ -26,13 +26,30 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      # Private signing key: decrypted only if the repository secret ANDROID_KEY_PASS is set; otherwise the test key is used.
+      - name: Signing key
+        env:
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "$KEY_PASS" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/release.keystore.enc -out "$RUNNER_TEMP/release.keystore" -pass env:KEY_PASS
+            echo "HON_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "HON_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+            echo "::notice::Signed with the private release key"
+          else
+            echo "::warning::ANDROID_KEY_PASS is not set — signing with the test key"
+          fi
+
       - name: Build APK
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
-        run: gradle -p android assembleRelease --no-daemon --stacktrace
+        run: gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: Rename
-        run: cp android/app/build/outputs/apk/release/app-release.apk hon.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk hon.apk
+          # the Play Store upload file — only worth keeping when signed with the private key
+          if [ -n "$HON_KEYSTORE" ]; then cp android/app/build/outputs/bundle/release/app-release.aab hon-play.aab; fi
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -41,7 +58,9 @@ jobs:
           body: |
             نسخة تجريبية من تطبيق هون لأندرويد.
             رابط التنزيل الدائم: https://talk.alshaheed.ps/android
-          files: hon.apk
+          files: |
+            hon.apk
+            hon-play.aab
           make_latest: true
 
       # Try the app on an Android emulator and attach screenshots to the same release

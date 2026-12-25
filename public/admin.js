@@ -22,10 +22,20 @@ async function load() {
   $('#stats').innerHTML = [
     ['رسائل ظاهرة هلأ', s.livePosts], ['رسائل آخر 24 ساعة', s.postsToday], ['ردود آخر 24 ساعة', s.repliesToday],
     ['ناس فتحوا اليوم', s.activeUsers], ['كل الأجهزة', s.users], ['بانتظار مراجعتك', s.pending, s.pending ? 'warn' : ''],
+    ['صور بانتظار الموافقة', s.images, s.images ? 'warn' : ''],
   ].map(([l, n, c]) => `<div class="${c || ''}"><b>${n.toLocaleString('ar-EG')}</b><span>${l}</span></div>`).join('');
   $('#qCount').textContent = data.queue.length || '';
   $('#qCount').hidden = !data.queue.length;
   $('#queue').innerHTML = data.queue.length ? data.queue.map(itemHtml).join('') : '<p class="muted">ما في بلاغات. كل شي تمام 👌</p>';
+  $('#iCount').textContent = data.images.length || '';
+  $('#iCount').hidden = !data.images.length;
+  $('#images').innerHTML = data.images.length ? `<div class="img-grid">${data.images.map((x) => `
+    <div class="img-item" data-img="${x.id}">
+      <img src="${x.image}" alt="">
+      <div class="body"><p>${esc(x.text)}</p>
+        <span class="meta">#${x.id} · ${when(x.created_at)} · عمر الحساب ${Math.max(0, Math.round((Date.now() - x.author.created_at) / 3600000))} ساعة · سمعته ${x.author.karma}${x.reports ? ` · ${x.reports} بلاغ` : ''}</span></div>
+      <div class="acts"><button class="ok" data-imgact="approve">✓ اسمح</button><button class="no" data-imgact="reject">✕ احذف الصورة</button></div>
+    </div>`).join('')}</div>` : '<p class="muted">ما في صور بانتظار المراجعة 👌</p>';
   $('#recent').innerHTML = data.recent.map((r) => itemHtml({ ...r, kind: 'post', reasons: [] })).join('') || '<p class="muted">ما في رسائل لسا.</p>';
   const f = $('#settings');
   for (const el of f.elements) {
@@ -64,7 +74,45 @@ document.addEventListener('click', async (e) => {
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => {
   $$('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+  if (b.dataset.tab === 'system') loadSystem();
 }));
+
+/* ---------- photo review ---------- */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-imgact]'); if (!b) return;
+  const id = b.closest('[data-img]').dataset.img;
+  try { await api(`/api/admin/image/${id}/${b.dataset.imgact}`, {}); toast(b.dataset.imgact === 'approve' ? 'ظهرت للناس' : 'انحذفت الصورة'); load(); } catch (er) { toast(er.message); }
+});
+
+/* ---------- system ---------- */
+const mb = (n) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
+const dur = (ms) => { const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)} يوم` : h ? `${h} ساعة` : `${Math.floor(ms / 60000)} دقيقة`; };
+async function loadSystem() {
+  let d; try { d = await api('/api/admin/system'); } catch (e) { return toast(e.message); }
+  const backupAge = d.lastBackup ? Date.now() - d.lastBackup : Infinity;
+  $('#sysCards').innerHTML = [
+    ['شغّال من', dur(d.uptime), 'good'],
+    ['آخر نسخة احتياطية', d.lastBackup ? `قبل ${dur(backupAge)}` : 'ولا مرة', backupAge < 26 * 3600000 ? 'good' : 'bad'],
+    ['الإشعارات', d.push ? 'شغّالة' : 'طافية', d.push ? 'good' : 'bad'],
+    ['قاعدة البيانات', mb(d.dbSize)], ['الصور المحفوظة', d.uploads], ['الذاكرة', mb(d.memory)],
+    ['أخطاء أخيرة', d.errors.length, d.errors.length ? 'bad' : 'good'],
+  ].map(([l, v, c]) => `<div class="${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#backups').innerHTML = d.backups.map((b) => `<li><span>${b.name.slice(4, 14)} · ${mb(b.size)}</span><a href="/api/admin/backup/${b.name}" download>نزّل</a></li>`).join('');
+  $('#pushState').textContent = d.pushKeyFile ? 'في مفتاح مرفوع من اللوحة.' : 'المفتاح الحالي هو اللي انحط على السيرفر وقت التركيب. لأنه انبعت مرة بالمحادثة، الأسلم تحذفه وتعمل واحد جديد.';
+  $('#errors').innerHTML = d.errors.length ? d.errors.map((x) => `<div class="err">${when(x.t)}\n${esc(x.msg)}</div>`).join('') : '<p class="muted">ما في أخطاء 👌</p>';
+}
+$('#backupNow').addEventListener('click', async () => {
+  try { await api('/api/admin/backup', {}); toast('انعملت نسخة'); loadSystem(); } catch (e) { toast(e.message); }
+});
+$('#pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (f.next.value !== f.again.value) return toast('الكلمتين الجديدتين مش متطابقات');
+  try { await api('/api/admin/password', { current: f.current.value, next: f.next.value }); f.reset(); toast('تغيّرت كلمة السر ✓'); } catch (er) { toast(er.message); }
+});
+$('#keyFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try { const r = await api('/api/admin/firebase-key', { json: await file.text() }); toast(`انرفع المفتاح ✓ (${r.project})`); loadSystem(); } catch (er) { toast(er.message); }
+});
 $('#settings').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = {};

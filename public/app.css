@@ -1,3 +1,4 @@
+@font-face { font-family: 'Readex Pro'; src: url(/fonts/readex-pro.woff2) format('woff2'); font-weight: 160 700; font-style: normal; font-display: swap; }
 :root {
   --ink: #14213d;
   --ink-2: #2b3a5c;
@@ -279,3 +280,16 @@ textarea { width: 100%; border: 0; outline: 0; resize: none; background: transpa
 .qr-pick-ico svg { width: 26px; height: 26px; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; margin: 14px 0 10px; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+/* ---------- terms, delete, held photos ---------- */
+.agree { display: flex; gap: 10px; align-items: flex-start; text-align: start; font-size: .84rem; color: var(--ink-2); line-height: 1.6;
+  padding: 12px; border-radius: 14px; background: var(--bg); margin: 4px 0 12px; cursor: pointer; }
+.agree input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.agree a { color: var(--ink); font-weight: 600; }
+.rules { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; font-size: .9rem; color: var(--ink-2); }
+.me-links { display: flex; justify-content: center; gap: 18px; margin: 16px 0 4px; font-size: .82rem; }
+.me-links a { color: var(--muted); }
+.danger-link { display: block; margin: 8px auto 0; color: var(--danger); font-size: .88rem; padding: 6px 12px; }
+.primary.danger { background: var(--danger); color: #fff; }
+.img-held { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 10px; border-radius: 12px; background: var(--bg); color: var(--muted); font-size: .84rem; }
+.card-img + .img-held { margin-top: -4px; }

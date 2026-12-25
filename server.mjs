@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ROOT, UPLOAD_DIR, db, get, all, run, tx, getSettings, setSetting } from './lib/db.mjs';
+import { ROOT, UPLOAD_DIR, DATA_DIR, db, get, all, run, tx, getSettings, setSetting } from './lib/db.mjs';
 import {
   now, int, num, sha256, randomToken, MIME, SEC_HEADERS, roundCoord, distanceM, boundingBox, validCoords, approxDistance,
   findBannedWord, cleanText, rateLimit, sendJson, parseCookies, cookie, readJson, clientIp,
@@ -16,7 +16,21 @@ const HOUR = 3600_000, DAY = 24 * HOUR;
 const KEEP_EXPIRED_DAYS = 30;          // hidden copy kept for serious reports, then purged
 const MAX_POST = 280, MAX_REPLY = 200;
 const UNLOCK_M = 150;          // how close you must get to open a locked message (posts sit on a ~100 m grid)
-const PULSE_WINDOW = 15 * 60_000, PULSE_MIN = 5;   // "N people around you now" — only shown from 5 people up
+const PULSE_WINDOW = 15 * 60_000, PULSE_MIN = 5;
+const TERMS_VERSION = 1;        // bump when the terms change → everyone is asked to accept again
+const TRUSTED_AGE = 3 * DAY, TRUSTED_KARMA = 3;   // photos from accounts newer/lower than this wait for review
+const BACKUP_DIR = path.join(DATA_DIR, '..', 'backups'), KEEP_BACKUPS = 14;
+const FIREBASE_KEY_PATH = path.join(DATA_DIR, '..', 'firebase-key.json');
+
+/* ---------- recent errors, shown in the dashboard ---------- */
+const recentErrors = [];
+const origError = console.error.bind(console);
+console.error = (...a) => {
+  origError(...a);
+  recentErrors.unshift({ t: Date.now(), msg: a.map((x) => (x instanceof Error ? x.stack || x.message : String(x))).join(' ').slice(0, 600) });
+  recentErrors.length = Math.min(recentErrors.length, 50);
+};
+const STARTED = Date.now();   // "N people around you now" — only shown from 5 people up
 
 export const CATEGORIES = {
   ask: 'سؤال', alert: 'تنبيه', lost: 'مفقودات', offer: 'عرض', chat: 'دردشة',
@@ -53,6 +67,13 @@ const COOKIE = 'ftt';
 function deviceHash(req) {
   const d = String(req.headers['x-hon-device'] || '');
   return /^[a-f0-9]{64}$/.test(d) ? sha256(`hon-device:${d}`) : null;
+}
+/** Who is asking, without creating anyone (for images). */
+function userFromCookie(req) {
+  const token = parseCookies(req)[COOKIE];
+  if (!token || token.length < 30) return null;
+  const th = sha256(token);
+  return get('SELECT * FROM users WHERE token_hash = ?', th) || get('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?', th);
 }
 function currentUser(req, res) {
   const token = parseCookies(req)[COOKIE];
@@ -147,7 +168,9 @@ function postView(p, me, lat, lng, justOpened = false) {
   return {
     id: p.id, cat: p.cat,
     text: sealed ? '' : p.text,
-    image: !sealed && p.image ? `/u/${p.image}` : null,
+    // a photo waiting for review is shown only to its writer
+    image: !sealed && p.image && (p.image_state === 'ok' || p.user_id === me.id) ? `/u/${p.image}` : null,
+    imageHeld: !sealed && !!p.image && p.image_state !== 'ok',
     locked: !!p.locked, sealed, justOpened, opens: p.opens || 0,
     // a sealed message shows only roughly where it is, so people can walk there
     spot: sealed ? { lat: p.lat, lng: p.lng } : undefined,
@@ -173,6 +196,7 @@ async function api(req, res, url, me) {
     const posts = get(`SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND expires_at > ? AND status = 'live'`, me.id, now()).n;
     return sendJson(res, 200, {
       karma: me.karma, livePosts: posts, banned: !!me.banned, hasCode: !!me.code_hash,
+      termsAccepted: me.terms_version >= TERMS_VERSION, termsVersion: TERMS_VERSION,
       categories: CATEGORIES, testMode: S.testMode === '1', testSpots: S.testMode === '1' ? TEST_SPOTS : [],
       push: pushEnabled(),
       ttlHours: int(S.postTtlHours, 24), ttlChoices: ttlChoices(S), maxPost: MAX_POST, maxReply: MAX_REPLY,
@@ -215,6 +239,7 @@ async function api(req, res, url, me) {
 
   if (method === 'POST' && p === '/api/posts') {
     if (me.banned) return fail(res, 403, 'حسابك موقوف من النشر');
+    if (me.terms_version < TERMS_VERSION) return fail(res, 428, 'لازم توافق على شروط الاستخدام قبل ما تنشر');
     const body = await readJson(req, 2_500_000);
     const text = cleanText(body.text, MAX_POST);
     const cat = CATEGORIES[body.cat] ? body.cat : 'chat';
@@ -237,8 +262,11 @@ async function api(req, res, url, me) {
     // The writer picks how long the message stays (1h … the admin's maximum, 24h by default).
     const choices = ttlChoices(S);
     const ttl = (choices.includes(int(body.ttlHours)) ? int(body.ttlHours) : choices[choices.length - 1]) * HOUR;
-    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0);
+    const mode = S.imageReview || 'new';
+    const trusted = t - me.created_at >= TRUSTED_AGE && me.karma >= TRUSTED_KARMA;
+    const imageState = !image || mode === 'off' || (mode === 'new' && trusted) ? 'ok' : 'pending';
+    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked, image_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0, imageState);
     const row = get('SELECT * FROM posts WHERE id = ?', Number(r.lastInsertRowid));
     return sendJson(res, 201, { post: postView(row, me, lat, lng) });
   }
@@ -286,6 +314,7 @@ async function api(req, res, url, me) {
 
     if (method === 'POST' && action === '/replies') {
       if (me.banned) return fail(res, 403, 'حسابك موقوف من النشر');
+      if (me.terms_version < TERMS_VERSION) return fail(res, 428, 'لازم توافق على شروط الاستخدام قبل ما ترد');
       const body = await readJson(req, 10_000);
       const text = cleanText(body.text, MAX_REPLY);
       if (text.length < 1) return fail(res, 400, 'اكتب ردّك');
@@ -329,6 +358,33 @@ async function api(req, res, url, me) {
     const r = get(`SELECT * FROM replies WHERE id = ? AND status = 'live'`, int(m[1]));
     if (!r) return fail(res, 404, 'الرد اختفى');
     return report(res, 'reply', r.id, me, body.reason, S);
+  }
+
+  if (method === 'POST' && p === '/api/account/terms') {
+    run('UPDATE users SET terms_version = ? WHERE id = ?', TERMS_VERSION, me.id);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Delete my account: my messages, replies, votes, code and logins are wiped. A ban (if any) stays on the phone.
+  if (method === 'POST' && p === '/api/account/delete') {
+    tx(() => {
+      for (const r of all('SELECT id, image, reports FROM posts WHERE user_id = ?', me.id)) {
+        deleteImage(r.image);
+        // reported messages keep a hidden copy for the usual 30 days (abuse investigations); the rest are wiped now
+        if (r.reports > 0) run(`UPDATE posts SET status = CASE WHEN status = 'live' THEN 'removed' ELSE status END, image = NULL WHERE id = ?`, r.id);
+        else run(`UPDATE posts SET status = 'removed', text = '', image = NULL WHERE id = ?`, r.id);
+      }
+      run(`UPDATE replies SET status = 'removed', text = CASE WHEN reports > 0 THEN text ELSE '' END WHERE user_id = ?`, me.id);
+      run('DELETE FROM votes WHERE user_id = ?', me.id);
+      run('DELETE FROM unlocks WHERE user_id = ?', me.id);
+      run('DELETE FROM blocks WHERE blocker = ?', me.id);
+      run('DELETE FROM sessions WHERE user_id = ?', me.id);
+      run('DELETE FROM push_tokens WHERE user_id = ?', me.id);
+      run(`UPDATE users SET token_hash = ?, code_hash = NULL, karma = 0, terms_version = 0,
+           device_hash = CASE WHEN banned = 1 THEN device_hash ELSE NULL END WHERE id = ?`, sha256(randomToken()), me.id);
+    });
+    res.setHeader('Set-Cookie', cookie(COOKIE, '', { maxAge: 0, secure: isHttps(req) }));
+    return sendJson(res, 200, { ok: true });
   }
 
   // Your code is shown once when it's made (the server keeps only a hash). renew=true makes a new one and kills the old.
@@ -378,6 +434,7 @@ function report(res, kind, id, me, reason, S) {
   const r = run('INSERT OR IGNORE INTO reports(kind, target_id, user_id, reason, created_at) VALUES (?, ?, ?, ?, ?)', kind, id, me.id, why, now());
   if (r.changes) {
     run(`UPDATE ${table} SET reports = reports + 1 WHERE id = ?`, id);
+    if (kind === 'post') run(`UPDATE posts SET image_state = 'pending' WHERE id = ? AND image IS NOT NULL`, id);
     const n = get(`SELECT reports FROM ${table} WHERE id = ?`, id).reports;
     // "تهديد أو خطر" hides at once; anything else after N different people report it.
     if (why === 'danger' || n >= int(S.reportsToHide, 3)) run(`UPDATE ${table} SET status = 'hidden' WHERE id = ? AND status = 'live'`, id);
@@ -385,20 +442,55 @@ function report(res, kind, id, me, reason, S) {
   return sendJson(res, 200, { ok: true });
 }
 
+/* ---------- admin password: the one set from the dashboard wins over the install-time one ---------- */
+function checkAdminPassword(pw) {
+  const stored = getSettings().adminPassHash;
+  if (stored) {
+    const [salt, hash] = stored.split(':');
+    const got = crypto.scryptSync(pw, salt, 32);
+    return got.length === Buffer.from(hash, 'hex').length && crypto.timingSafeEqual(got, Buffer.from(hash, 'hex'));
+  }
+  const a = Buffer.from(pw), b = Buffer.from(ADMIN_PASSWORD);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/* ---------- daily backup of the database (VACUUM INTO), last 14 kept ---------- */
+function backupNow() {
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const name = `hon-${new Date().toISOString().slice(0, 10)}.db`;
+    const file = path.join(BACKUP_DIR, name);
+    fs.rmSync(file, { force: true });
+    db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+    const files = listBackups();
+    for (const f of files.slice(KEEP_BACKUPS)) fs.rmSync(path.join(BACKUP_DIR, f.name), { force: true });
+    setSetting('lastBackup', String(Date.now()));
+    return name;
+  } catch (e) { console.error('backup failed', e); return null; }
+}
+function listBackups() {
+  try {
+    return fs.readdirSync(BACKUP_DIR).filter((f) => /^hon-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().reverse()
+      .map((name) => ({ name, size: fs.statSync(path.join(BACKUP_DIR, name)).size }));
+  } catch { return []; }
+}
+setTimeout(() => { if (Date.now() - int(getSettings().lastBackup, 0) > 20 * HOUR) backupNow(); }, 30_000).unref();
+setInterval(() => { if (Date.now() - int(getSettings().lastBackup, 0) > 23 * HOUR) backupNow(); }, HOUR).unref();
+
 /* ---------- admin API ---------- */
 async function adminApi(req, res, url) {
   const p = url.pathname, method = req.method;
   if (method === 'POST' && p === '/api/admin/login') {
     const body = await readJson(req, 2000);
     if (!rateLimit(`login:${clientIp(req)}`, 8, 15 * 60_000)) return fail(res, 429, 'محاولات كثيرة، جرّب بعد ربع ساعة');
-    const a = Buffer.from(String(body.password || '')), b = Buffer.from(ADMIN_PASSWORD);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return fail(res, 401, 'كلمة السر غلط');
+    if (!checkAdminPassword(String(body.password || ''))) return fail(res, 401, 'كلمة السر غلط');
     const tok = randomToken();
     adminSessions.set(tok, now() + 7 * DAY);
     res.setHeader('Set-Cookie', `ftt_admin=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${isHttps(req) ? '; Secure' : ''}`);
     return sendJson(res, 200, { ok: true });
   }
   if (!isAdmin(req)) return fail(res, 401, 'سجّل دخول');
+  let m0;
 
   if (method === 'GET' && p === '/api/admin/overview') {
     const t = now();
@@ -409,7 +501,11 @@ async function adminApi(req, res, url) {
       activeUsers: get(`SELECT COUNT(*) n FROM users WHERE last_seen > ?`, t - DAY).n,
       users: get(`SELECT COUNT(*) n FROM users`).n,
       pending: get(`SELECT COUNT(*) n FROM posts WHERE status='hidden'`).n + get(`SELECT COUNT(*) n FROM replies WHERE status='hidden'`).n,
+      images: get(`SELECT COUNT(*) n FROM posts WHERE image IS NOT NULL AND image_state = 'pending' AND status = 'live' AND expires_at > ?`, t).n,
     };
+    const images = all(`SELECT id, text, cat, image, user_id, reports, created_at, expires_at FROM posts
+      WHERE image IS NOT NULL AND image_state = 'pending' AND status = 'live' AND expires_at > ? ORDER BY created_at ASC LIMIT 100`, t)
+      .map((x) => ({ ...x, image: `/u/${x.image}`, author: get('SELECT karma, banned, created_at FROM users WHERE id = ?', x.user_id) }));
     const queue = all(`
       SELECT 'post' AS kind, p.id, p.text, p.image, p.cat, p.locked, p.user_id, p.up, p.down, p.reports, p.status, p.created_at, p.expires_at, NULL AS post_id,
              (SELECT GROUP_CONCAT(reason) FROM reports WHERE kind='post' AND target_id=p.id) AS reasons
@@ -426,7 +522,63 @@ async function adminApi(req, res, url) {
     const recent = all(`SELECT id, text, cat, image, locked, up, down, reports, status, user_id, created_at, expires_at,
       (SELECT COUNT(*) FROM unlocks u WHERE u.post_id = posts.id) AS opens FROM posts ORDER BY id DESC LIMIT 60`)
       .map((x) => ({ ...x, image: x.image ? `/u/${x.image}` : null }));
-    return sendJson(res, 200, { stats, queue, recent, settings: getSettings(), reasons: REASONS, categories: CATEGORIES });
+    const settings = { ...getSettings() }; delete settings.adminPassHash;
+    return sendJson(res, 200, { stats, queue, images, recent, settings, reasons: REASONS, categories: CATEGORIES });
+  }
+
+  if (method === 'POST' && (m0 = /^\/api\/admin\/image\/(\d+)\/(approve|reject)$/.exec(p))) {
+    const id = int(m0[1]); const row = get('SELECT * FROM posts WHERE id = ?', id);
+    if (!row) return fail(res, 404, 'غير موجود');
+    if (m0[2] === 'approve') run(`UPDATE posts SET image_state = 'ok' WHERE id = ?`, id);
+    else { deleteImage(row.image); run(`UPDATE posts SET image = NULL, image_state = 'ok' WHERE id = ?`, id); }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'GET' && p === '/api/admin/system') {
+    let dbSize = 0; try { dbSize = fs.statSync(path.join(DATA_DIR, 'freetotalk.db')).size; } catch {}
+    let uploads = 0; try { uploads = fs.readdirSync(UPLOAD_DIR).length; } catch {}
+    return sendJson(res, 200, {
+      uptime: Date.now() - STARTED, memory: process.memoryUsage().rss, node: process.version,
+      dbSize, uploads, push: pushEnabled(), pushKeyFile: fs.existsSync(FIREBASE_KEY_PATH),
+      lastBackup: int(getSettings().lastBackup, 0), backups: listBackups(),
+      passwordSetHere: !!getSettings().adminPassHash, errors: recentErrors.slice(0, 20),
+    });
+  }
+
+  if (method === 'POST' && p === '/api/admin/backup') {
+    const name = backupNow();
+    return name ? sendJson(res, 200, { ok: true, name }) : fail(res, 500, 'ما زبط النسخ الاحتياطي');
+  }
+
+  if (method === 'GET' && (m0 = /^\/api\/admin\/backup\/(hon-\d{4}-\d{2}-\d{2}\.db)$/.exec(p))) {
+    const file = path.join(BACKUP_DIR, m0[1]);
+    let st; try { st = fs.statSync(file); } catch { return fail(res, 404, 'غير موجود'); }
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size,
+      'Content-Disposition': `attachment; filename="${m0[1]}"`, 'Cache-Control': 'no-store', ...SEC_HEADERS });
+    return fs.createReadStream(file).pipe(res);
+  }
+
+  if (method === 'POST' && p === '/api/admin/password') {
+    const body = await readJson(req, 2000);
+    if (!checkAdminPassword(String(body.current || ''))) return fail(res, 401, 'كلمة السر الحالية غلط');
+    const next = String(body.next || '');
+    if (next.length < 10) return fail(res, 400, 'كلمة السر الجديدة لازم تكون ١٠ أحرف أو أكثر');
+    const salt = crypto.randomBytes(16).toString('hex');
+    setSetting('adminPassHash', `${salt}:${crypto.scryptSync(next, salt, 32).toString('hex')}`);
+    const mine = parseCookies(req).ftt_admin;
+    for (const k of [...adminSessions.keys()]) if (k !== mine) adminSessions.delete(k);   // log out every other device
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Upload a new Firebase server key (after deleting the old one in Google Cloud) — no server login needed.
+  if (method === 'POST' && p === '/api/admin/firebase-key') {
+    const body = await readJson(req, 20_000);
+    let k; try { k = JSON.parse(String(body.json || '')); } catch { return fail(res, 400, 'الملف مش JSON'); }
+    if (!k || k.type !== 'service_account' || !k.private_key || !k.client_email || !k.project_id)
+      return fail(res, 400, 'هاد مش ملف مفتاح خدمة Firebase (service account)');
+    try { crypto.createPrivateKey(k.private_key); } catch { return fail(res, 400, 'المفتاح اللي بالملف مش سليم'); }
+    fs.writeFileSync(FIREBASE_KEY_PATH, JSON.stringify(k), { mode: 0o600 });
+    return sendJson(res, 200, { ok: true, project: k.project_id, push: pushEnabled() });
   }
 
   let m;
@@ -456,7 +608,8 @@ async function adminApi(req, res, url) {
     const allowed = { testMode: (v) => (v ? '1' : '0'), postTtlHours: (v) => String(Math.min(72, Math.max(1, int(v, 24)))),
       reportsToHide: (v) => String(Math.max(1, int(v, 3))), downvotesToHide: (v) => String(Math.max(2, int(v, 5))),
       postsPerHour: (v) => String(Math.max(1, int(v, 5))), repliesPerHour: (v) => String(Math.max(1, int(v, 30))),
-      bannedWords: (v) => String(v || '').slice(0, 100_000) };
+      bannedWords: (v) => String(v || '').slice(0, 100_000),
+      imageReview: (v) => (['new', 'all', 'off'].includes(v) ? v : 'new') };
     for (const [k, f] of Object.entries(allowed)) if (k in body) setSetting(k, f(body[k]));
     return sendJson(res, 200, { ok: true, settings: getSettings() });
   }
@@ -514,12 +667,16 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/u/')) {
       const name = p.slice(3);
       // only images of posts that are still visible
-      const post = /^[a-f0-9]{24}\.(jpg|png|webp)$/.test(name) && get(`SELECT id FROM posts WHERE image = ? AND status = 'live' AND expires_at > ?`, name, now());
-      if (!post && !isAdmin(req)) return fail(res, 404, 'الصورة اختفت');
+      const post = /^[a-f0-9]{24}\.(jpg|png|webp)$/.test(name) && get(`SELECT id, user_id, image_state FROM posts WHERE image = ? AND status = 'live' AND expires_at > ?`, name, now());
+      const viewer = post && post.image_state !== 'ok' ? userFromCookie(req) : null;
+      const allowed = post && (post.image_state === 'ok' || (viewer && viewer.id === post.user_id));
+      if (!allowed && !isAdmin(req)) return fail(res, 404, 'الصورة اختفت');
       if (serveFile(req, res, path.join(UPLOAD_DIR, name), 'private, max-age=3600')) return;
       return fail(res, 404, 'الصورة اختفت');
     }
 
+    const PAGES = { '/privacy': 'privacy.html', '/terms': 'terms.html', '/delete-account': 'delete-account.html' };
+    if (PAGES[p] && serveFile(req, res, path.join(PUBLIC_DIR, PAGES[p]), 'no-cache')) return;
     if (p === '/admin' || p === '/admin/') return serveFile(req, res, path.join(PUBLIC_DIR, 'admin.html'), 'no-cache');
     if (p === '/sw.js') return serveFile(req, res, path.join(PUBLIC_DIR, 'sw.js'), 'no-cache');
     const file = p === '/' ? path.join(PUBLIC_DIR, 'index.html') : safeJoin(PUBLIC_DIR, p);
