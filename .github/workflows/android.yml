@@ -69,6 +69,20 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
+      # Make sure the live site is up (a deploy takes it offline for a minute) and keep a record of what it answered.
+      - name: Live site check
+        run: |
+          mkdir -p shots
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 https://talk.alshaheed.ps/healthz || true)
+            echo "$(date -u +%H:%M:%S) healthz $code" >> shots/site-check.txt
+            [ "$code" = "200" ] && break; sleep 10
+          done
+          curl -s -m 10 -A 'HonApp/Android/ci' -o /tmp/home.html -w 'app page: %{http_code} %{size_download} bytes\n' https://talk.alshaheed.ps/ >> shots/site-check.txt || true
+          grep -o '<title>[^<]*' /tmp/home.html >> shots/site-check.txt || true
+          curl -s -m 10 -o /dev/null -w 'landing: %{http_code}\n' https://talk.alshaheed.ps/ >> shots/site-check.txt || true
+          cat shots/site-check.txt
+
       - name: Emulator test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -87,3 +101,4 @@ jobs:
           files: |
             shots/*.png
             shots/logcat.txt
+            shots/site-check.txt
