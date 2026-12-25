@@ -1,10 +1,11 @@
 {
   "name": "هون — المكان بيحكي",
   "short_name": "هون",
-  "description": "رسائل مجهولة بتنزرع بمكانها وبتختفي بعد 24 ساعة",
+  "description": "رسائل مجهولة بتنزرع بمكانها وبتختفي لحالها",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/",
+  "id": "/",
+  "start_url": "/?app=1",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

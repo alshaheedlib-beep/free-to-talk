@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /$
+Allow: /privacy
+Allow: /terms
+Allow: /delete-account
+Disallow: /api/
+Disallow: /u/
+Disallow: /m/
+Disallow: /admin
+Disallow: /poster
+
+Sitemap: https://talk.alshaheed.ps/sitemap.xml

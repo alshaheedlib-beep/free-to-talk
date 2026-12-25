@@ -884,6 +884,11 @@ function serveFile(req, res, file, cache) {
   fs.createReadStream(file).pipe(res);
   return true;
 }
+function notFound(req, res) {
+  let html = ''; try { html = fs.readFileSync(path.join(PUBLIC_DIR, '404.html')); } catch {}
+  res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...SEC_HEADERS });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
 function safeJoin(base, rel) {
   if (rel.includes('\0')) return null;
   const p = path.normalize(path.join(base, rel));
@@ -896,7 +901,10 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
 
-    if (p === '/healthz') return sendJson(res, 200, { ok: true });
+    if (p === '/healthz') {
+      try { get('SELECT 1 AS x'); } catch { return sendJson(res, 503, { ok: false }); }
+      return sendJson(res, 200, { ok: true });
+    }
     // Short link for testers: always the newest Android build from GitHub.
     if (p === '/android' || p === '/android/') {
       res.writeHead(302, { Location: 'https://github.com/alshaheedlib-beep/free-to-talk/releases/latest/download/hon.apk', 'Cache-Control': 'no-store' });
@@ -927,10 +935,15 @@ const server = http.createServer(async (req, res) => {
     if (PAGES[p] && serveFile(req, res, path.join(PUBLIC_DIR, PAGES[p]), 'no-cache')) return;
     if (p === '/admin' || p === '/admin/') return serveFile(req, res, path.join(PUBLIC_DIR, 'admin.html'), 'no-cache');
     if (p === '/sw.js') return serveFile(req, res, path.join(PUBLIC_DIR, 'sw.js'), 'no-cache');
-    const file = p === '/' ? path.join(PUBLIC_DIR, 'index.html') : safeJoin(PUBLIC_DIR, p);
-    if (file && serveFile(req, res, file, p === '/' || p.endsWith('.html') ? 'no-cache' : 'public, max-age=300')) return;
-    // the app is a single page — unknown paths open it
-    return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
+    if (p === '/') {
+      // first visit from a browser (or a link preview bot) gets the landing page; people already using هون get the app
+      const inApp = url.searchParams.has('app') || /HonApp/.test(req.headers['user-agent'] || '') || parseCookies(req)[COOKIE];
+      return serveFile(req, res, path.join(PUBLIC_DIR, inApp ? 'index.html' : 'landing.html'), 'no-cache');
+    }
+    if (p === '/index.html' || p === '/landing.html' || p === '/404.html') return notFound(req, res);
+    const file = safeJoin(PUBLIC_DIR, p);
+    if (file && serveFile(req, res, file, p.endsWith('.html') ? 'no-cache' : 'public, max-age=300')) return;
+    return notFound(req, res);
   } catch (e) {
     if (!res.headersSent) fail(res, e.status || 500, e.status === 413 ? 'الملف كبير' : e.status === 400 ? 'طلب غير صالح' : 'صار خطأ، جرّب مرة ثانية');
     if (!e.status) console.error(e);
@@ -953,6 +966,34 @@ function sweep() {
 }
 sweep();
 setInterval(sweep, 5 * 60_000).unref();
+
+/* ---------- watchdog: tell the owner's phone when something needs attention ---------- */
+const ownerAlerted = new Map();   // key → last time (so the same problem pings at most every 6 hours)
+function alertOwner(key, body) {
+  const adminId = int(getSettings().adminUserId, 0);
+  if (!adminId || now() - (ownerAlerted.get(key) || 0) < 6 * HOUR) return;
+  ownerAlerted.set(key, now());
+  notifyUsers([adminId], { title: '🛠️ هون: تنبيه النظام', body, url: '/admin#system' });
+}
+function watchdog() {
+  try {
+    const st = fs.statfsSync(DATA_DIR), free = st.bavail * st.bsize, total = st.blocks * st.bsize;
+    if (free < 1024 ** 3 || free / total < 0.08) alertOwner('disk', `المساحة على السيرفر قربت تخلص: باقي ${(free / 1024 ** 3).toFixed(1)} GB`);
+  } catch {}
+  const recent = recentErrors.filter((e) => now() - e.t < 15 * 60_000).length;
+  if (recent >= 10) alertOwner('errors', `صار ${recent} خطأ بآخر ربع ساعة. افتح اللوحة ← النظام لتشوفها.`);
+  const lb = int(getSettings().lastBackup, 0);
+  if (lb && now() - lb > 30 * HOUR) alertOwner('backup', 'النسخة الاحتياطية اليومية ما انعملت من أكثر من يوم.');
+  if (process.memoryUsage().rss > 220 * 1024 ** 2) alertOwner('memory', 'التطبيق عم يستهلك ذاكرة كثير. إذا ضل هيك بنعمله إعادة تشغيل.');
+}
+setInterval(watchdog, 10 * 60_000).unref();
+// The server's cron check (deploy/update.sh) leaves a note when it had to restart هون — report it once we're back.
+setTimeout(() => {
+  const note = path.join(DATA_DIR, '..', 'incident.txt');
+  let text = ''; try { text = fs.readFileSync(note, 'utf8').trim(); fs.unlinkSync(note); } catch { return; }
+  console.error(`انقطاع وانحل تلقائياً: ${text}`);
+  alertOwner('incident', `هون وقف شوي ورجع يشتغل لحاله ✅ (${text.slice(0, 80)})`);
+}, 15_000).unref();
 
 server.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`هون (Hon) on http://localhost:${PORT}  (admin: /admin)`));
 process.on('SIGTERM', () => { server.close(); db.close(); process.exit(0); });
