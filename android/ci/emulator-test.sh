@@ -9,8 +9,12 @@ adb shell pm grant ps.alshaheed.hon android.permission.ACCESS_COARSE_LOCATION ||
 adb shell pm grant ps.alshaheed.hon android.permission.POST_NOTIFICATIONS || true
 adb emu geo fix 35.0972 31.5336
 adb shell settings put secure location_mode 3 || true
+adb logcat -c || true
+adb shell ping -c 2 -W 3 talk.alshaheed.ps > shots/net-check.txt 2>&1 || true
 adb shell am start -W -n ps.alshaheed.hon/.MainActivity
-sleep 30
+sleep 6
+adb exec-out screencap -p > shots/0-at-6s.png
+sleep 24
 adb emu geo fix 35.0972 31.5336
 sleep 5
 adb exec-out screencap -p > shots/1-home.png
@@ -27,4 +31,5 @@ sleep 2
 adb exec-out screencap -p > shots/3-after-back.png
 
 adb logcat -d -s chromium:I WebViewFactory:I AndroidRuntime:E TayfWeb:V cr_AwContents:I > shots/logcat.txt || true
+adb logcat -d | grep -iE "hon|tayf|webview|ActivityTaskManager|am_|crash|fatal|chromium" | tail -400 > shots/logcat-full.txt || true
 ls -la shots
