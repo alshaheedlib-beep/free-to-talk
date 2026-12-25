@@ -234,3 +234,4 @@ body.is-mod .acts [data-a="ban"], body.is-mod .acts [data-a="unban"] { display: 
 .mod-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mod-row h4 { margin: 0; flex: 1; }
 .pill.gray { background: var(--bg); color: var(--muted); }
+.brand b, .login h1, .top h1 { font-family: var(--font-head); }

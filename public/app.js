@@ -729,8 +729,8 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 async function makeCard(p) {
-  const W = 1080, H = 1920, F = '"Readex Pro", system-ui, sans-serif';
-  await Promise.all([document.fonts.load(`600 60px ${F}`), document.fonts.load(`400 40px ${F}`)]).catch(() => {});
+  const W = 1080, H = 1920, F = '"IBM Plex Sans Arabic", system-ui, sans-serif', FH = '"Baloo Bhaijaan 2", "IBM Plex Sans Arabic", sans-serif';
+  await Promise.all([document.fonts.load(`600 60px ${F}`), document.fonts.load(`400 40px ${F}`), document.fonts.load(`800 52px ${FH}`)]).catch(() => {});
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.direction = 'rtl';
@@ -753,14 +753,14 @@ async function makeCard(p) {
   x.fillStyle = p.sealed ? '#ffcf3d' : color; roundRect(x, cx + cw - 14, cy + 40, 14, ch - 80, 7); x.fill();
   // category pill
   const cat = p.sealed ? '🔒 رسالة مقفولة' : (state.me.categories[p.cat] || '');
-  x.font = `600 38px ${F}`; x.textAlign = 'right';
+  x.font = `800 38px ${FH}`; x.textAlign = 'right';
   const pw = x.measureText(cat).width + 70;
   x.fillStyle = p.sealed ? 'rgba(255,207,61,.18)' : color + '22'; roundRect(x, cx + cw - 70 - pw, cy + 60, pw, 74, 37); x.fill();
   x.fillStyle = p.sealed ? '#8a6200' : color; x.fillText(cat, cx + cw - 105, cy + 111);
   x.fillStyle = '#1b1340';
   if (p.sealed) {
     x.textAlign = 'center'; x.font = `400 150px ${F}`; x.fillText('🔒', W / 2, cy + 340);
-    x.font = `600 56px ${F}`; x.fillText('في رسالة مقفولة هون…', W / 2, cy + 470);
+    x.font = `800 56px ${FH}`; x.fillText('في رسالة مقفولة هون…', W / 2, cy + 470);
     x.font = `400 42px ${F}`; x.fillStyle = '#6b7489'; x.fillText('ما بيقرأها إلا اللي بيوصل لمكانها', W / 2, cy + 550);
   } else {
     x.font = `600 62px ${F}`;
@@ -775,7 +775,7 @@ async function makeCard(p) {
   x.fillText('شو بيحكوا حواليك إنت؟', W / 2, H - 330);
   const bw = 560, bx = W / 2 - bw / 2, by = H - 270;
   x.fillStyle = '#ffcf3d'; roundRect(x, bx, by, bw, 120, 60); x.fill();
-  x.fillStyle = '#1b1340'; x.font = `700 52px ${F}`; x.fillText('حمّل طيف', W / 2, by + 78);
+  x.fillStyle = '#1b1340'; x.font = `800 52px ${FH}`; x.fillText('حمّل طيف', W / 2, by + 78);
   x.direction = 'ltr'; x.fillStyle = 'rgba(251,246,234,.6)'; x.font = `400 36px ${F}`; x.fillText('talk.alshaheed.ps', W / 2, H - 70);
   return c;
 }
@@ -874,13 +874,13 @@ const restoreLink = (code) => `${location.origin}/#r=${code}`;
 async function makeCodeImage(code) {
   const { default: qrcode } = await import('/vendor/qrcode.mjs');
   const q = qrcode(0, 'M'); q.addData(restoreLink(code)); q.make();
-  const F = '"Readex Pro", system-ui, sans-serif', MONO = 'ui-monospace, Menlo, "Droid Sans Mono", monospace';
-  await document.fonts.load(`600 52px ${F}`).catch(() => {});
+  const F = '"IBM Plex Sans Arabic", system-ui, sans-serif', FH = '"Baloo Bhaijaan 2", "IBM Plex Sans Arabic", sans-serif', MONO = 'ui-monospace, Menlo, "Droid Sans Mono", monospace';
+  await Promise.all([document.fonts.load(`600 52px ${F}`), document.fonts.load(`800 54px ${FH}`)]).catch(() => {});
   const W = 1080, H = 1560, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'); x.direction = 'rtl'; x.textAlign = 'center';
   x.fillStyle = '#1b1340'; x.fillRect(0, 0, W, H);
   try { const logo = await loadImg('/wordmark-light.svg'); x.drawImage(logo, W / 2 - 140, 90, 280, 144); } catch {}
-  x.fillStyle = '#fbf6ea'; x.font = `600 54px ${F}`; x.fillText('🔑 رمز حسابي بطيف', W / 2, 330);
+  x.fillStyle = '#fbf6ea'; x.font = `800 54px ${FH}`; x.fillText('🔑 رمز حسابي بطيف', W / 2, 330);
   // QR on a white card
   const box = 640, bx = (W - box) / 2, by = 390;
   x.fillStyle = '#ffffff'; roundRect(x, bx, by, box, box, 40); x.fill();

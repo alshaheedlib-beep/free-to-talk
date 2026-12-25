@@ -1,6 +1,6 @@
 // Keeps the app shell available offline; messages always come fresh from the network.
-const CACHE = 'tayf-v1';
-const SHELL = ['/?app=1', '/app.css', '/app.js', '/icon.svg', '/wordmark.svg', '/ghost/sleep.svg', '/fonts/readex-pro.woff2', '/manifest.webmanifest'];
+const CACHE = 'tayf-v2';
+const SHELL = ['/?app=1', '/app.css', '/app.js', '/icon.svg', '/wordmark.svg', '/ghost/sleep.svg', '/fonts/plex-arabic-400.woff2', '/fonts/baloo-bhaijaan-2.woff2', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
