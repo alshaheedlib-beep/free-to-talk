@@ -2,106 +2,246 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>لوحة التحكم — هون</title>
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="لوحة هون">
+<title>لوحة هون</title>
+<link rel="manifest" href="/admin.webmanifest">
+<link rel="icon" href="/admin-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin-icon-192.png">
+<link rel="preload" href="/fonts/readex-pro.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/admin.css">
 </head>
-<body>
-<div class="adm">
-  <section id="login" class="login" hidden>
-    <img src="/icon.svg" alt="" width="64" height="64">
-    <h1>لوحة التحكم</h1>
-    <form id="loginForm">
-      <input type="password" id="pw" placeholder="كلمة السر" autocomplete="current-password" required>
-      <button class="primary" type="submit">دخول</button>
-      <p class="form-error" id="loginErr" hidden></p>
-    </form>
-  </section>
+<body class="adm-body">
 
-  <section id="panel" hidden>
-    <header class="adm-top">
-      <h1>هون <span>لوحة التحكم</span></h1>
-      <button class="ghost small" id="logout">خروج</button>
+<section id="login" class="login" hidden>
+  <img src="/admin-icon.svg" alt="" width="76" height="76">
+  <h1>لوحة هون</h1>
+  <p class="muted">لوحة التحكم الخاصة بصاحب التطبيق</p>
+  <form id="loginForm">
+    <input type="password" id="pw" placeholder="كلمة السر" autocomplete="current-password" required>
+    <button class="primary" type="submit">دخول</button>
+    <p class="form-error" id="loginErr" hidden></p>
+  </form>
+</section>
+
+<div id="panel" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><img src="/admin-icon.svg" alt="" width="40" height="40"><div><b>لوحة هون</b><span>التحكم الكامل</span></div></div>
+    <nav class="nav" id="nav">
+      <a href="#overview" data-go="overview"><i>📊</i><span>الرئيسية</span></a>
+      <a href="#reports" data-go="reports"><i>🚩</i><span>البلاغات</span><b class="badge" data-badge="reports"></b></a>
+      <a href="#photos" data-go="photos"><i>🖼️</i><span>الصور</span><b class="badge" data-badge="photos"></b></a>
+      <a href="#posts" data-go="posts"><i>💬</i><span>الرسائل</span></a>
+      <a href="#devices" data-go="devices"><i>📱</i><span>الأجهزة</span></a>
+      <a href="#shops" data-go="shops"><i>🏪</i><span>المحلات</span></a>
+      <a href="#announce" data-go="announce"><i>📣</i><span>الإعلانات</span></a>
+      <a href="#settings" data-go="settings"><i>⚙️</i><span>الإعدادات</span></a>
+      <a href="#system" data-go="system"><i>🛠️</i><span>النظام</span><b class="badge" data-badge="system"></b></a>
+    </nav>
+    <div class="side-foot">
+      <a href="/" target="_blank" rel="noopener">افتح التطبيق ↗</a>
+      <button id="logout" type="button">خروج</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <h1 id="pageTitle">الرئيسية</h1>
+      <button class="icon-btn" id="refresh" type="button" aria-label="تحديث">⟳</button>
     </header>
 
-    <div class="stats" id="stats"></div>
-
-    <nav class="tabs">
-      <button data-tab="queue" class="on">البلاغات <b id="qCount"></b></button>
-      <button data-tab="images">الصور <b id="iCount"></b></button>
-      <button data-tab="recent">آخر الرسائل</button>
-      <button data-tab="settings">الإعدادات</button>
-      <button data-tab="system">النظام</button>
-    </nav>
-
-    <div data-pane="queue" id="queue"></div>
-    <div data-pane="images" id="images" hidden></div>
-    <div data-pane="system" id="system" hidden>
-      <div class="sys-grid" id="sysCards"></div>
-
-      <section class="sys-box">
-        <h3>💾 النسخ الاحتياطي</h3>
-        <p class="muted">نسخة كاملة من قاعدة البيانات بتنعمل لحالها كل يوم، وبنحتفظ بآخر ١٤ نسخة على السيرفر. نزّل نسخة على جهازك كل فترة، لأنها بتحميك لو صار إشي للسيرفر نفسه.</p>
-        <button class="primary small" id="backupNow" type="button">اعمل نسخة هلأ</button>
-        <ul class="backups" id="backups"></ul>
-      </section>
-
-      <section class="sys-box">
-        <h3>🔑 كلمة سر اللوحة</h3>
-        <p class="muted">لما تغيّرها، كل الأجهزة الثانية الداخلة على اللوحة بتطلع.</p>
-        <form id="pwForm" class="pw-form">
-          <input type="password" name="current" placeholder="كلمة السر الحالية" autocomplete="current-password" required>
-          <input type="password" name="next" placeholder="كلمة السر الجديدة (١٠ أحرف أو أكثر)" autocomplete="new-password" minlength="10" required>
-          <input type="password" name="again" placeholder="أعد كتابة الجديدة" autocomplete="new-password" minlength="10" required>
-          <button class="primary small" type="submit">غيّر كلمة السر</button>
-        </form>
-      </section>
-
-      <section class="sys-box">
-        <h3>🔔 مفتاح الإشعارات (Firebase)</h3>
-        <p class="muted" id="pushState"></p>
-        <ol class="steps">
-          <li>بـ Firebase: ⚙️ ← Project settings ← Service accounts ← <b>Manage service account permissions</b>.</li>
-          <li>افتح الحساب اللي بيبدأ بـ <code>firebase-adminsdk</code> ← تبويب <b>Keys</b> ← احذف المفتاح القديم 🗑️.</li>
-          <li>ارجع لـ Firebase واضغط <b>Generate new private key</b>.</li>
-          <li>ارفع الملف الجديد هون:</li>
-        </ol>
-        <label class="primary small file-btn">اختار ملف المفتاح (.json)<input type="file" id="keyFile" accept=".json,application/json" hidden></label>
-      </section>
-
-      <section class="sys-box">
-        <h3>⚠️ آخر الأخطاء</h3>
-        <div id="errors"></div>
-      </section>
-    </div>
-    <div data-pane="recent" id="recent" hidden></div>
-    <form data-pane="settings" id="settings" hidden>
-      <label class="row"><input type="checkbox" name="testMode"> <span>الأماكن التجريبية (للتجربة بدون GPS — طفّيها عند الإطلاق)</span></label>
-      <label>مراجعة الصور قبل ما تظهر للناس
-        <select name="imageReview">
-          <option value="new">صور الحسابات الجديدة بس (أقل من ٣ أيام أو سمعة أقل من ٣)</option>
-          <option value="all">كل الصور</option>
-          <option value="off">بدون مراجعة</option>
-        </select>
-      </label>
-      <div class="grid">
-        <label>مدة بقاء الرسالة (ساعات)<input type="number" name="postTtlHours" min="1" max="72"></label>
-        <label>عدد البلاغات لإخفاء الرسالة<input type="number" name="reportsToHide" min="1"></label>
-        <label>فرق التقييم السلبي لإخفائها<input type="number" name="downvotesToHide" min="2"></label>
-        <label>رسائل بالساعة لكل شخص<input type="number" name="postsPerHour" min="1"></label>
-        <label>ردود بالساعة لكل شخص<input type="number" name="repliesPerHour" min="1"></label>
+    <!-- ===== overview ===== -->
+    <section data-page="overview">
+      <div class="attn" id="attn"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="charts">
+        <article class="chart-card wide"><h3>الرسائل الجديدة · آخر ١٤ يوم</h3><div class="chart" id="chPosts"></div></article>
+        <article class="chart-card wide"><h3>الناس اللي فتحوا التطبيق · آخر ١٤ يوم</h3><div class="chart" id="chActive"></div></article>
+        <article class="chart-card"><h3>أنواع الرسائل · آخر ٧ أيام</h3><div class="chart" id="chCats"></div></article>
+        <article class="chart-card"><h3>ساعات النشاط · آخر ٧ أيام</h3><div class="chart" id="chHours"></div></article>
+        <article class="chart-card"><h3>أكثر الأماكن حكي · آخر ٧ أيام</h3><ol class="places" id="places"></ol></article>
+        <article class="chart-card"><h3>أرقام الأسبوع</h3><dl class="mini" id="weekNums"></dl></article>
       </div>
-      <label>الكلمات الممنوعة (كلمة بكل سطر — بالعامية والفصحى)
-        <textarea name="bannedWords" rows="10" placeholder="كلمة&#10;كلمة ثانية"></textarea>
-      </label>
-      <p class="muted">التطبيق بيتجاهل التشكيل والهمزات والأحرف المكررة، فبتكفي كتابة الكلمة مرة وحدة.</p>
-      <button class="primary" type="submit">حفظ الإعدادات</button>
-    </form>
-  </section>
+    </section>
+
+    <!-- ===== reports ===== -->
+    <section data-page="reports" hidden>
+      <p class="lead">رسائل وردود عليها بلاغات أو انخفت لحالها. قرر: ترجعها، تحذفها، أو توقف الكاتب.</p>
+      <div id="queue" class="list"></div>
+    </section>
+
+    <!-- ===== photos ===== -->
+    <section data-page="photos" hidden>
+      <p class="lead">صور من حسابات جديدة أو عليها بلاغ. ما بتظهر للناس إلا لما توافق.</p>
+      <div id="images" class="img-grid"></div>
+    </section>
+
+    <!-- ===== posts ===== -->
+    <section data-page="posts" hidden>
+      <form class="filters" id="postFilter">
+        <input type="search" name="q" placeholder="دوّر بنص الرسائل…">
+        <select name="status">
+          <option value="all">كل الحالات</option><option value="live">ظاهرة هلأ</option><option value="hidden">مخفية</option>
+          <option value="removed">محذوفة</option><option value="official">إعلانات هون</option>
+        </select>
+        <select name="cat">
+          <option value="">كل الأنواع</option><option value="ask">سؤال</option><option value="alert">تنبيه</option>
+          <option value="lost">مفقودات</option><option value="offer">عرض</option><option value="chat">دردشة</option><option value="locked">مقفولة</option>
+        </select>
+        <button class="primary small" type="submit">بحث</button>
+      </form>
+      <div id="postList" class="list"></div>
+    </section>
+
+    <!-- ===== devices ===== -->
+    <section data-page="devices" hidden>
+      <p class="lead">كل حساب مجهول = جهاز. ما في أسماء ولا أرقام. الإيقاف بيمنع الجهاز نفسه حتى لو مسح التطبيق ونزّله من جديد.</p>
+      <div class="seg" id="userSeg">
+        <button data-f="active" class="on">نشطين هالأسبوع</button><button data-f="new">جداد اليوم</button>
+        <button data-f="reported">عليهم بلاغات</button><button data-f="banned">موقوفين</button>
+      </div>
+      <div class="table-wrap"><table class="tbl" id="users"></table></div>
+    </section>
+
+    <!-- ===== shops ===== -->
+    <section data-page="shops" hidden>
+      <div class="kpis small" id="shopKpis"></div>
+      <details class="box" id="shopNew">
+        <summary>➕ إضافة محل جديد</summary>
+        <form id="shopForm" class="form-grid">
+          <input type="hidden" name="id">
+          <label class="code-field">الرمز السري لصاحب المحل
+            <input name="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" dir="ltr">
+            <small>صاحب المحل بيفتح هون ← حسابي ← رمزك السري، وبيقرالك ياه.</small></label>
+          <label>اسم المحل<input name="name" required maxlength="60"></label>
+          <label>رقم الاتصال<input name="phone" inputmode="tel" dir="ltr" placeholder="0599…"></label>
+          <label>رقم واتساب (مع ٩٧٠)<input name="whatsapp" inputmode="tel" dir="ltr" placeholder="970599…"></label>
+          <label>أقصى مدة للرسالة
+            <select name="maxHours"><option value="24">يوم</option><option value="48">يومين</option><option value="72" selected>٣ أيام</option><option value="168">أسبوع</option></select></label>
+          <label class="new-only">مدة الاشتراك (أيام)<input name="days" type="number" min="1" max="400" value="30"></label>
+          <label class="new-only">المبلغ المدفوع (₪)<input name="amount" type="number" min="0" step="any" value="0"></label>
+          <label class="full">ملاحظة خاصة فيك<input name="note" maxlength="300"></label>
+          <div class="full row-btns"><button class="primary" type="submit">حفظ المحل</button><button class="ghost small" type="reset" id="shopCancel">إلغاء</button></div>
+        </form>
+      </details>
+      <div id="shops" class="list"></div>
+      <h3 class="sub">آخر الدفعات</h3>
+      <div class="table-wrap"><table class="tbl" id="payments"></table></div>
+    </section>
+
+    <!-- ===== announcements ===== -->
+    <section data-page="announce" hidden>
+      <form id="announceForm" class="box form-grid">
+        <label class="full">نص الإعلان<textarea name="text" rows="4" maxlength="500" required placeholder="مثلاً: أسبوع الامتحانات، المكتبة فاتحة لحد ٩ بالليل 📚"></textarea></label>
+        <label>وين يظهر
+          <select name="spot"><option value="ppu">جامعة البوليتكنك</option><option value="center">وسط الخليل</option><option value="old">البلدة القديمة</option><option value="all">لكل المناطق</option></select></label>
+        <label>المسافة حوالين المكان (كم)<input name="reach" type="number" min="0.5" max="50" step="0.5" value="2"></label>
+        <label>يضل كم يوم<input name="days" type="number" min="1" max="60" value="3"></label>
+        <label>النوع
+          <select name="cat"><option value="alert">تنبيه</option><option value="chat">عام</option><option value="offer">عرض</option><option value="ask">سؤال</option></select></label>
+        <div class="full file-pick"><label class="ghost small file-btn">🖼️ أضف صورة (اختياري)<input type="file" name="image" accept="image/*" hidden></label><span id="annImgName" class="muted"></span></div>
+        <div class="full row-btns"><button class="primary" type="submit">📣 انشر الإعلان</button></div>
+      </form>
+      <h3 class="sub">الإعلانات المنشورة</h3>
+      <div id="announceList" class="list"></div>
+    </section>
+
+    <!-- ===== settings ===== -->
+    <section data-page="settings" hidden>
+      <form id="settings" class="box settings">
+        <label class="switch-row"><span><b>الأماكن التجريبية</b><small>للتجربة ومراجعة المتاجر بدون GPS. طفّيها بعد ما يقبلوا التطبيق.</small></span><input type="checkbox" name="testMode" class="switch"></label>
+        <label>مراجعة الصور قبل ما تظهر
+          <select name="imageReview">
+            <option value="new">صور الحسابات الجديدة بس (موصى فيه)</option>
+            <option value="all">كل الصور</option>
+            <option value="off">بدون مراجعة</option>
+          </select></label>
+        <div class="form-grid">
+          <label>أقصى مدة للرسالة (ساعات)<input type="number" name="postTtlHours" min="1" max="72"></label>
+          <label>بلاغات لإخفاء الرسالة<input type="number" name="reportsToHide" min="1"></label>
+          <label>فرق التقييم السلبي لإخفائها<input type="number" name="downvotesToHide" min="2"></label>
+          <label>رسائل بالساعة لكل شخص<input type="number" name="postsPerHour" min="1"></label>
+          <label>ردود بالساعة لكل شخص<input type="number" name="repliesPerHour" min="1"></label>
+        </div>
+        <label>الكلمات الممنوعة (كلمة بكل سطر)
+          <textarea name="bannedWords" rows="9"></textarea>
+          <small>التطبيق بيتجاهل التشكيل والهمزات والأحرف المكررة. الرسالة اللي فيها كلمة منها ما بتنقبل.</small></label>
+        <div class="row-btns"><button class="primary" type="submit">حفظ الإعدادات</button><button class="ghost small" type="button" id="resetDefaults">رجّع القيم الموصى فيها</button></div>
+      </form>
+    </section>
+
+    <!-- ===== system ===== -->
+    <section data-page="system" hidden>
+      <div class="kpis small" id="sysCards"></div>
+      <div class="sys-cols">
+        <section class="box">
+          <h3>📲 جوالي للتنبيهات</h3>
+          <p class="muted" id="phoneState"></p>
+          <form id="phoneForm" class="inline-form">
+            <input name="code" placeholder="رمزك السري من تطبيق هون" dir="ltr" autocomplete="off">
+            <button class="primary small" type="submit">اربط</button>
+          </form>
+          <button class="ghost small" id="unlinkPhone" type="button" hidden>افصل جوالي</button>
+        </section>
+        <section class="box">
+          <h3>💾 النسخ الاحتياطي</h3>
+          <p class="muted">نسخة بتنعمل لحالها كل يوم، وبنحتفظ بآخر ١٤. نزّل نسخة على جهازك كل فترة.</p>
+          <button class="primary small" id="backupNow" type="button">اعمل نسخة هلأ</button>
+          <ul class="backups" id="backups"></ul>
+        </section>
+        <section class="box">
+          <h3>🔑 كلمة سر اللوحة</h3>
+          <p class="muted" id="pwState"></p>
+          <form id="pwForm" class="stack">
+            <input type="password" name="current" placeholder="كلمة السر الحالية" autocomplete="current-password" required>
+            <input type="password" name="next" placeholder="الجديدة (١٠ أحرف أو أكثر)" autocomplete="new-password" minlength="10" required>
+            <input type="password" name="again" placeholder="أعد كتابة الجديدة" autocomplete="new-password" minlength="10" required>
+            <button class="primary small" type="submit">غيّر كلمة السر</button>
+          </form>
+        </section>
+        <section class="box">
+          <h3>🔔 مفتاح الإشعارات (Firebase)</h3>
+          <p class="muted" id="pushState"></p>
+          <ol class="steps">
+            <li>Firebase: ⚙️ ← Project settings ← Service accounts ← <b>Manage service account permissions</b>.</li>
+            <li>افتح <code>firebase-adminsdk</code> ← تبويب <b>Keys</b> ← احذف المفتاح القديم 🗑️.</li>
+            <li>ارجع لـ Firebase واضغط <b>Generate new private key</b>.</li>
+            <li>ارفع الملف هون:</li>
+          </ol>
+          <label class="primary small file-btn">اختار ملف المفتاح (.json)<input type="file" id="keyFile" accept=".json,application/json" hidden></label>
+        </section>
+        <section class="box full">
+          <h3>⚠️ آخر الأخطاء</h3>
+          <div id="errors"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom" id="bottomNav">
+    <a href="#overview" data-go="overview"><i>📊</i><span>الرئيسية</span></a>
+    <a href="#reports" data-go="reports"><i>🚩</i><span>البلاغات</span><b class="badge" data-badge="reports"></b></a>
+    <a href="#posts" data-go="posts"><i>💬</i><span>الرسائل</span></a>
+    <a href="#shops" data-go="shops"><i>🏪</i><span>المحلات</span></a>
+    <button type="button" id="moreBtn"><i>☰</i><span>المزيد</span><b class="badge" data-badge="more"></b></button>
+  </nav>
+  <div class="more-sheet" id="moreSheet" hidden>
+    <div class="more-card">
+      <a href="#photos" data-go="photos"><i>🖼️</i>الصور<b class="badge" data-badge="photos"></b></a>
+      <a href="#devices" data-go="devices"><i>📱</i>الأجهزة</a>
+      <a href="#announce" data-go="announce"><i>📣</i>الإعلانات</a>
+      <a href="#settings" data-go="settings"><i>⚙️</i>الإعدادات</a>
+      <a href="#system" data-go="system"><i>🛠️</i>النظام<b class="badge" data-badge="system"></b></a>
+      <a href="/" target="_blank" rel="noopener"><i>↗</i>افتح التطبيق</a>
+    </div>
+  </div>
 </div>
+
+<div class="tip" id="tip" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <script src="/admin.js" type="module"></script>
 </body>

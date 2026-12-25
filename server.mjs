@@ -2,12 +2,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ROOT, UPLOAD_DIR, DATA_DIR, db, get, all, run, tx, getSettings, setSetting } from './lib/db.mjs';
+import { ROOT, UPLOAD_DIR, DATA_DIR, SYSTEM_ID, db, get, all, run, tx, getSettings, setSetting } from './lib/db.mjs';
 import {
   now, int, num, sha256, randomToken, MIME, SEC_HEADERS, roundCoord, distanceM, boundingBox, validCoords, approxDistance,
   findBannedWord, cleanText, rateLimit, sendJson, parseCookies, cookie, readJson, clientIp,
 } from './lib/util.mjs';
-import { registerToken, notifyReply, pushEnabled } from './lib/push.mjs';
+import { registerToken, notifyReply, notifyUsers, pushEnabled } from './lib/push.mjs';
 
 const PORT = int(process.env.PORT, 3000);
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -51,11 +51,69 @@ function pulse(me, lat, lng, km) {
   for (const v of presence.values()) if (t - v.t < PULSE_WINDOW && distanceM(lat, lng, v.lat, v.lng) <= km * 1000) n++;
   return n >= PULSE_MIN ? n : 0;
 }
-setInterval(() => { const t = now(); for (const [k, v] of presence) if (t - v.t > PULSE_WINDOW) presence.delete(k); }, 5 * 60_000).unref();
+setInterval(() => { const t = now(); for (const [k, v] of presence) if (t - v.t > Math.max(PULSE_WINDOW, ASK_WINDOW)) presence.delete(k); }, 5 * 60_000).unref();
 
-const TTL_STEPS = [1, 3, 6, 12, 24, 48, 72];
-function ttlChoices(S) {
-  const max = Math.min(72, Math.max(1, int(S.postTtlHours, 24)));
+/* ---------- shops ---------- */
+function businessOf(userId) {
+  const b = get('SELECT * FROM businesses WHERE user_id = ?', userId);
+  return b && b.plan_until > now() ? b : null;
+}
+const bizCache = new Map();
+function bizView(id) {
+  if (!id) return null;
+  let b = bizCache.get(id);
+  if (!b || b.t < now() - 60_000) { b = { t: now(), row: get('SELECT * FROM businesses WHERE id = ?', id) }; bizCache.set(id, b); }
+  const r = b.row;
+  return r && r.plan_until > now() ? { name: r.name, phone: r.phone, whatsapp: r.whatsapp } : null;
+}
+
+/* ---------- daily activity (for the dashboard's charts) ---------- */
+const dayKey = (t = now()) => new Date(t + 2 * HOUR).toISOString().slice(0, 10);   // Palestine time (UTC+2)
+const seenToday = new Set();
+function markActive(userId) {
+  const k = `${dayKey()}:${userId}`;
+  if (seenToday.has(k)) return;
+  if (seenToday.size > 50_000) seenToday.clear();
+  seenToday.add(k);
+  run('INSERT OR IGNORE INTO daily_active(day, user_id) VALUES (?, ?)', dayKey(), userId);
+}
+
+/* ---------- alerts to the owner's phone (linked from the dashboard) ---------- */
+let lastAdminPing = 0, pendingAdminNews = 0;
+function notifyAdmin(what) {
+  const adminId = int(getSettings().adminUserId, 0);
+  if (!adminId) return;
+  pendingAdminNews++;
+  if (now() - lastAdminPing < 5 * 60_000) return;     // at most one ping every 5 minutes
+  lastAdminPing = now();
+  const n = pendingAdminNews; pendingAdminNews = 0;
+  notifyUsers([adminId], { title: '🛡️ لوحة هون', body: n > 1 ? `في ${n} أشياء جديدة بانتظار مراجعتك` : what, url: '/admin' });
+}
+
+/* ---------- "ask the place": a question that pings people nearby ---------- */
+const ASK_RADIUS_M = 500, ASK_WINDOW = 30 * 60_000;
+const askReceived = new Map();   // user → [times] — nobody gets more than 3 a day
+function alertNearby(post, me, lat, lng) {
+  const t = now();
+  const ids = [];
+  for (const [uid, v] of presence) {
+    if (uid === me.id || t - v.t > ASK_WINDOW || distanceM(lat, lng, v.lat, v.lng) > ASK_RADIUS_M) continue;
+    const u = get('SELECT ask_alerts, banned, (SELECT COUNT(*) FROM push_tokens t WHERE t.user_id = users.id) AS phones FROM users WHERE id = ?', uid);
+    if (!u || u.banned || !u.ask_alerts || !u.phones) continue;   // only people who can actually get a notification
+    if (get('SELECT 1 AS x FROM blocks WHERE blocker = ? AND blocked = ?', uid, me.id)) continue;
+    const got = (askReceived.get(uid) || []).filter((x) => t - x < DAY);
+    if (got.length >= 3) continue;
+    got.push(t); askReceived.set(uid, got); ids.push(uid);
+    if (ids.length >= 200) break;
+  }
+  const body = post.text.length > 90 ? `${post.text.slice(0, 90)}…` : post.text;
+  notifyUsers(ids, { title: '❓ حدا حواليك بيسأل', body, url: `/?post=${post.id}` });
+  return ids.length;
+}
+
+const TTL_STEPS = [1, 3, 6, 12, 24, 48, 72, 168];
+function ttlChoices(S, biz) {
+  const max = biz ? Math.min(168, Math.max(24, biz.max_hours)) : Math.min(72, Math.max(1, int(S.postTtlHours, 24)));
   const list = TTL_STEPS.filter((h) => h < max);
   return [...list, max];
 }
@@ -172,6 +230,8 @@ function postView(p, me, lat, lng, justOpened = false) {
     image: !sealed && p.image && (p.image_state === 'ok' || p.user_id === me.id) ? `/u/${p.image}` : null,
     imageHeld: !sealed && !!p.image && p.image_state !== 'ok',
     locked: !!p.locked, sealed, justOpened, opens: p.opens || 0,
+    official: !!p.official, biz: p.official ? null : bizView(p.biz_id),
+    at: p.biz_id || p.official ? { lat: p.lat, lng: p.lng } : undefined,
     // a sealed message shows only roughly where it is, so people can walk there
     spot: sealed ? { lat: p.lat, lng: p.lng } : undefined,
     score: p.up - p.down,
@@ -182,6 +242,12 @@ function postView(p, me, lat, lng, justOpened = false) {
     left: Math.max(0, Math.round((p.expires_at - now()) / 60000)),
     life: Math.max(1, Math.round((p.expires_at - p.created_at) / 60000)),
     dist: dist == null ? null : Math.round(dist),
+    // rough direction from you (one of 8: 0 = north, 2 = east…) for the radar — never more precise than that
+    dir: dist == null || dist < 60 ? null : (() => {
+      const r = Math.PI / 180, y = Math.sin((p.lng - lng) * r) * Math.cos(p.lat * r);
+      const x = Math.cos(lat * r) * Math.sin(p.lat * r) - Math.sin(lat * r) * Math.cos(p.lat * r) * Math.cos((p.lng - lng) * r);
+      return Math.round(((Math.atan2(y, x) / r + 360) % 360) / 45) % 8;
+    })(),
     distText: dist == null ? '' : approxDistance(dist),
   };
 }
@@ -198,8 +264,9 @@ async function api(req, res, url, me) {
       karma: me.karma, livePosts: posts, banned: !!me.banned, hasCode: !!me.code_hash,
       termsAccepted: me.terms_version >= TERMS_VERSION, termsVersion: TERMS_VERSION,
       categories: CATEGORIES, testMode: S.testMode === '1', testSpots: S.testMode === '1' ? TEST_SPOTS : [],
-      push: pushEnabled(),
-      ttlHours: int(S.postTtlHours, 24), ttlChoices: ttlChoices(S), maxPost: MAX_POST, maxReply: MAX_REPLY,
+      push: pushEnabled(), askAlerts: !!me.ask_alerts,
+      business: (() => { const b = businessOf(me.id); return b ? { name: b.name, until: b.plan_until } : null; })(),
+      ttlHours: int(S.postTtlHours, 24), ttlChoices: ttlChoices(S, businessOf(me.id)), maxPost: MAX_POST, maxReply: MAX_REPLY,
     });
   }
 
@@ -220,7 +287,7 @@ async function api(req, res, url, me) {
       LEFT JOIN votes v ON v.post_id = p.id AND v.user_id = ?
       WHERE p.status = 'live' AND p.expires_at > ?
         AND p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?
-        AND p.user_id NOT IN (SELECT blocked FROM blocks WHERE blocker = ?)
+        AND p.user_id NOT IN (SELECT blocked FROM blocks WHERE blocker = ?) AND p.official = 0
         ${cat === 'locked' ? 'AND p.locked = 1' : cat && CATEGORIES[cat] ? 'AND p.cat = ?' : ''}
       ORDER BY p.created_at DESC LIMIT 300`,
       me.id, me.id, me.id, now(), b.minLat, b.maxLat, b.minLng, b.maxLng, me.id, ...(cat && CATEGORIES[cat] ? [cat] : []));
@@ -228,6 +295,14 @@ async function api(req, res, url, me) {
     if (sort === 'near') posts.sort((a, b2) => a.dist - b2.dist);
     else if (sort === 'top') posts.sort((a, b2) => (b2.score + b2.replies) - (a.score + a.replies));
     posts = posts.slice(0, 150);
+    // official announcements from هون: pinned on top for everyone inside their reach (0 = everywhere)
+    if (!cat) {
+      const off = all(`SELECT p.*, 0 AS reply_count FROM posts p WHERE p.official = 1 AND p.status = 'live' AND p.expires_at > ? ORDER BY p.created_at DESC LIMIT 20`, now())
+        .filter((r) => !r.reach_km || distanceM(lat, lng, r.lat, r.lng) <= r.reach_km * 1000)
+        .map((r) => ({ ...postView(r, me, lat, lng), distText: r.reach_km ? '' : 'لكل المناطق' }));
+      posts = [...off, ...posts];
+    }
+    markActive(me.id);
     // a gentle "is anyone around?" hint without revealing anyone's position
     const wider = posts.length ? 0 : (() => {
       const w = boundingBox(lat, lng, 10);
@@ -260,15 +335,20 @@ async function api(req, res, url, me) {
     }
     const t = now();
     // The writer picks how long the message stays (1h … the admin's maximum, 24h by default).
-    const choices = ttlChoices(S);
-    const ttl = (choices.includes(int(body.ttlHours)) ? int(body.ttlHours) : choices[choices.length - 1]) * HOUR;
+    const biz = businessOf(me.id);
+    const choices = ttlChoices(S, biz);
+    const ttl = (choices.includes(int(body.ttlHours)) ? int(body.ttlHours) : Math.min(24, choices[choices.length - 1])) * HOUR;
     const mode = S.imageReview || 'new';
     const trusted = t - me.created_at >= TRUSTED_AGE && me.karma >= TRUSTED_KARMA;
     const imageState = !image || mode === 'off' || (mode === 'new' && trusted) ? 'ok' : 'pending';
-    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked, image_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0, imageState);
+    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, locked, image_state, biz_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      me.id, cat, text, image, roundCoord(lat), roundCoord(lng), t, t + ttl, body.locked ? 1 : 0, imageState, biz ? biz.id : null);
     const row = get('SELECT * FROM posts WHERE id = ?', Number(r.lastInsertRowid));
-    return sendJson(res, 201, { post: postView(row, me, lat, lng) });
+    if (imageState === 'pending') notifyAdmin('📷 صورة جديدة بانتظار موافقتك');
+    // "ask the place": a question can ping people nearby — once every 2 hours per person
+    let alerted = 0;
+    if (body.alertNearby && cat === 'ask' && !body.locked && rateLimit(`ask:${me.id}`, 1, 2 * HOUR)) alerted = alertNearby(row, me, lat, lng);
+    return sendJson(res, 201, { post: postView(row, me, lat, lng), alerted });
   }
 
   let m;
@@ -294,6 +374,7 @@ async function api(req, res, url, me) {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (post.official && (action === '/vote' || (action === '/replies' && method === 'POST'))) return fail(res, 400, 'هاي رسالة رسمية من هون');
     if ((action === '/replies' || action === '/vote') && !canRead(post, me))
       return fail(res, 403, 'هاي رسالة مقفولة 🔒 امشي لمكانها لتنفتح');
 
@@ -358,6 +439,12 @@ async function api(req, res, url, me) {
     const r = get(`SELECT * FROM replies WHERE id = ? AND status = 'live'`, int(m[1]));
     if (!r) return fail(res, 404, 'الرد اختفى');
     return report(res, 'reply', r.id, me, body.reason, S);
+  }
+
+  if (method === 'POST' && p === '/api/account/prefs') {
+    const body = await readJson(req, 1000);
+    if ('askAlerts' in body) run('UPDATE users SET ask_alerts = ? WHERE id = ?', body.askAlerts ? 1 : 0, me.id);
+    return sendJson(res, 200, { ok: true });
   }
 
   if (method === 'POST' && p === '/api/account/terms') {
@@ -435,6 +522,7 @@ function report(res, kind, id, me, reason, S) {
   if (r.changes) {
     run(`UPDATE ${table} SET reports = reports + 1 WHERE id = ?`, id);
     if (kind === 'post') run(`UPDATE posts SET image_state = 'pending' WHERE id = ? AND image IS NOT NULL`, id);
+    notifyAdmin(why === 'danger' ? '🚨 بلاغ «تهديد أو خطر» جديد' : '🚩 بلاغ جديد بانتظار مراجعتك');
     const n = get(`SELECT reports FROM ${table} WHERE id = ?`, id).reports;
     // "تهديد أو خطر" hides at once; anything else after N different people report it.
     if (why === 'danger' || n >= int(S.reportsToHide, 3)) run(`UPDATE ${table} SET status = 'hidden' WHERE id = ? AND status = 'live'`, id);
@@ -499,7 +587,7 @@ async function adminApi(req, res, url) {
       postsToday: get(`SELECT COUNT(*) n FROM posts WHERE created_at > ?`, t - DAY).n,
       repliesToday: get(`SELECT COUNT(*) n FROM replies WHERE created_at > ?`, t - DAY).n,
       activeUsers: get(`SELECT COUNT(*) n FROM users WHERE last_seen > ?`, t - DAY).n,
-      users: get(`SELECT COUNT(*) n FROM users`).n,
+      users: get(`SELECT COUNT(*) n FROM users WHERE token_hash != 'system:hon'`).n,
       pending: get(`SELECT COUNT(*) n FROM posts WHERE status='hidden'`).n + get(`SELECT COUNT(*) n FROM replies WHERE status='hidden'`).n,
       images: get(`SELECT COUNT(*) n FROM posts WHERE image IS NOT NULL AND image_state = 'pending' AND status = 'live' AND expires_at > ?`, t).n,
     };
@@ -522,7 +610,7 @@ async function adminApi(req, res, url) {
     const recent = all(`SELECT id, text, cat, image, locked, up, down, reports, status, user_id, created_at, expires_at,
       (SELECT COUNT(*) FROM unlocks u WHERE u.post_id = posts.id) AS opens FROM posts ORDER BY id DESC LIMIT 60`)
       .map((x) => ({ ...x, image: x.image ? `/u/${x.image}` : null }));
-    const settings = { ...getSettings() }; delete settings.adminPassHash;
+    const settings = { ...getSettings() }; delete settings.adminPassHash; delete settings.adminUserId; delete settings.lastBackup;
     return sendJson(res, 200, { stats, queue, images, recent, settings, reasons: REASONS, categories: CATEGORIES });
   }
 
@@ -542,6 +630,7 @@ async function adminApi(req, res, url) {
       dbSize, uploads, push: pushEnabled(), pushKeyFile: fs.existsSync(FIREBASE_KEY_PATH),
       lastBackup: int(getSettings().lastBackup, 0), backups: listBackups(),
       passwordSetHere: !!getSettings().adminPassHash, errors: recentErrors.slice(0, 20),
+      adminPhone: int(getSettings().adminUserId, 0) ? { linked: true, tokens: get('SELECT COUNT(*) n FROM push_tokens WHERE user_id = ?', int(getSettings().adminUserId, 0)).n } : { linked: false },
     });
   }
 
@@ -613,6 +702,165 @@ async function adminApi(req, res, url) {
     for (const [k, f] of Object.entries(allowed)) if (k in body) setSetting(k, f(body[k]));
     return sendJson(res, 200, { ok: true, settings: getSettings() });
   }
+  /* ----- statistics for the overview ----- */
+  if (method === 'GET' && p === '/api/admin/stats') {
+    const t = now(), days = [];
+    for (let i = 13; i >= 0; i--) days.push(dayKey(t - i * DAY));
+    const since = t - 14 * DAY;
+    const by = (rows) => { const m = Object.fromEntries(days.map((d) => [d, 0])); for (const r of rows) if (r.d in m) m[r.d] += r.n; return days.map((d) => m[d]); };
+    const perDay = (table, col = 'created_at', extra = '') => by(all(`SELECT ${col} AS c FROM ${table} WHERE ${col} > ? ${extra}`, since).map((r) => ({ d: dayKey(r.c), n: 1 })));
+    const active = by(all('SELECT day AS d, COUNT(*) AS n FROM daily_active WHERE day >= ? GROUP BY day', days[0]));
+    const week = t - 7 * DAY;
+    const cats = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, 0]));
+    for (const r of all('SELECT cat, COUNT(*) AS n FROM posts WHERE created_at > ? AND official = 0 GROUP BY cat', week)) if (r.cat in cats) cats[r.cat] = r.n;
+    const hours = Array(24).fill(0);
+    for (const r of all('SELECT created_at AS c FROM posts WHERE created_at > ? AND official = 0', week)) hours[new Date(r.c + 2 * HOUR).getUTCHours()]++;
+    const places = all(`SELECT ROUND(lat, 2) AS la, ROUND(lng, 2) AS ln, COUNT(*) AS n FROM posts WHERE created_at > ? AND official = 0
+      GROUP BY la, ln ORDER BY n DESC LIMIT 8`, week).map((r) => ({ ...r, name: (TEST_SPOTS.find((s2) => distanceM(r.la, r.ln, s2.lat, s2.lng) < 900) || {}).name || '' }));
+    const total = {
+      users: get(`SELECT COUNT(*) n FROM users WHERE token_hash != 'system:hon'`).n,
+      businesses: get('SELECT COUNT(*) n FROM businesses WHERE plan_until > ?', t).n,
+      income30: get('SELECT COALESCE(SUM(amount), 0) n FROM payments WHERE created_at > ?', t - 30 * DAY).n,
+      locked: get('SELECT COUNT(*) n FROM posts WHERE locked = 1 AND created_at > ?', week).n,
+      unlocks: get('SELECT COUNT(*) n FROM unlocks WHERE created_at > ?', week).n,
+    };
+    return sendJson(res, 200, {
+      days, posts: perDay('posts', 'created_at', 'AND official = 0'), replies: perDay('replies'), active,
+      newUsers: perDay('users', 'created_at', "AND token_hash != 'system:hon'"), cats, hours, places, total,
+    });
+  }
+
+  /* ----- devices (anonymous accounts) ----- */
+  if (method === 'GET' && p === '/api/admin/users') {
+    const filter = url.searchParams.get('f') || 'active';
+    const where = filter === 'banned' ? 'u.banned = 1' : filter === 'reported' ? 'rep > 0' : filter === 'new' ? 'u.created_at > ' + (now() - DAY) : 'u.last_seen > ' + (now() - 7 * DAY);
+    const rows = all(`SELECT * FROM (
+        SELECT u.id, u.created_at, u.last_seen, u.karma, u.banned, u.device_hash IS NOT NULL AS app,
+          (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) AS posts,
+          (SELECT COUNT(*) FROM replies r WHERE r.user_id = u.id) AS replies,
+          (SELECT COALESCE(SUM(p.reports), 0) FROM posts p WHERE p.user_id = u.id) + (SELECT COALESCE(SUM(r.reports), 0) FROM replies r WHERE r.user_id = u.id) AS rep,
+          (SELECT name FROM businesses b WHERE b.user_id = u.id) AS biz
+        FROM users u WHERE u.token_hash != 'system:hon') u
+      WHERE ${where} ORDER BY ${filter === 'reported' ? 'rep DESC' : 'last_seen DESC'} LIMIT 200`);
+    return sendJson(res, 200, { users: rows, adminUserId: int(getSettings().adminUserId, 0) });
+  }
+  if (method === 'POST' && (m0 = /^\/api\/admin\/user\/(\d+)\/(ban|unban)$/.exec(p))) {
+    const uid = int(m0[1]); const u = get('SELECT * FROM users WHERE id = ?', uid);
+    if (!u || uid === SYSTEM_ID) return fail(res, 404, 'غير موجود');
+    const on = m0[2] === 'ban' ? 1 : 0;
+    if (u.device_hash) {
+      if (on) run('INSERT OR IGNORE INTO banned_devices(device_hash, created_at) VALUES (?, ?)', u.device_hash, now());
+      else run('DELETE FROM banned_devices WHERE device_hash = ?', u.device_hash);
+      run('UPDATE users SET banned = ? WHERE device_hash = ?', on, u.device_hash);
+    }
+    run('UPDATE users SET banned = ? WHERE id = ?', on, uid);
+    if (on) { run(`UPDATE posts SET status='removed' WHERE user_id = ? AND status != 'removed'`, uid); run(`UPDATE replies SET status='removed' WHERE user_id = ?`, uid); }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  /* ----- messages: search everything ----- */
+  if (method === 'GET' && p === '/api/admin/posts') {
+    const q = (url.searchParams.get('q') || '').trim(), st = url.searchParams.get('status') || 'all', cat = url.searchParams.get('cat') || '';
+    const conds = ['1 = 1'], args = [];
+    if (q) { conds.push('p.text LIKE ?'); args.push(`%${q}%`); }
+    if (st === 'live') { conds.push(`p.status = 'live' AND p.expires_at > ?`); args.push(now()); }
+    else if (st !== 'all') { conds.push('p.status = ?'); args.push(st); }
+    if (st === 'official') { conds.pop(); args.pop(); conds.push('p.official = 1'); }
+    if (cat === 'locked') conds.push('p.locked = 1'); else if (CATEGORIES[cat]) { conds.push('p.cat = ?'); args.push(cat); }
+    const rows = all(`SELECT p.id, p.text, p.cat, p.image, p.locked, p.official, p.reach_km, p.biz_id, p.up, p.down, p.reports, p.status, p.user_id,
+        p.created_at, p.expires_at, p.lat, p.lng, (SELECT COUNT(*) FROM replies r WHERE r.post_id = p.id) AS replies,
+        (SELECT COUNT(*) FROM unlocks u WHERE u.post_id = p.id) AS opens, (SELECT name FROM businesses b WHERE b.id = p.biz_id) AS biz
+      FROM posts p WHERE ${conds.join(' AND ')} ORDER BY p.id DESC LIMIT 150`, ...args)
+      .map((x) => ({ ...x, image: x.image ? `/u/${x.image}` : null }));
+    return sendJson(res, 200, { posts: rows });
+  }
+  if (method === 'GET' && (m0 = /^\/api\/admin\/post\/(\d+)\/replies$/.exec(p))) {
+    return sendJson(res, 200, { replies: all('SELECT id, text, status, reports, user_id, created_at FROM replies WHERE post_id = ? ORDER BY id', int(m0[1])) });
+  }
+  // paid extension: keep a message up for more days
+  if (method === 'POST' && (m0 = /^\/api\/admin\/post\/(\d+)\/extend$/.exec(p))) {
+    const body = await readJson(req, 1000);
+    const row = get('SELECT * FROM posts WHERE id = ?', int(m0[1]));
+    if (!row) return fail(res, 404, 'غير موجود');
+    const days = Math.min(30, Math.max(1, int(body.days, 1)));
+    const until = Math.min(now() + 60 * DAY, Math.max(row.expires_at, now()) + days * DAY);
+    run(`UPDATE posts SET expires_at = ?, status = CASE WHEN status = 'removed' THEN status ELSE 'live' END WHERE id = ?`, until, row.id);
+    if (num(body.amount, 0) > 0) run('INSERT INTO payments(biz_id, amount, what, created_at) VALUES (?, ?, ?, ?)', row.biz_id, num(body.amount), `تمديد رسالة #${row.id} ${days} يوم`, now());
+    return sendJson(res, 200, { ok: true, until });
+  }
+
+  /* ----- official announcements from هون ----- */
+  if (method === 'POST' && p === '/api/admin/announce') {
+    const body = await readJson(req, 2_500_000);
+    const text = cleanText(body.text, 500);
+    if (text.length < 3) return fail(res, 400, 'اكتب نص الإعلان');
+    const spot = TEST_SPOTS.find((x) => x.id === body.spot);
+    const lat = spot ? spot.lat : num(body.lat), lng = spot ? spot.lng : num(body.lng);
+    const reach = body.spot === 'all' ? 0 : Math.min(50, Math.max(0.5, num(body.reach, 2)));
+    if (body.spot !== 'all' && !validCoords(lat, lng)) return fail(res, 400, 'اختار المكان');
+    let image = null;
+    if (body.image) { const r = saveImage(body.image); if (r.error) return fail(res, 400, r.error); image = r.name; }
+    const t = now(), days = Math.min(60, Math.max(1, int(body.days, 3)));
+    const r = run(`INSERT INTO posts(user_id, cat, text, image, lat, lng, created_at, expires_at, official, reach_km, image_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ok')`,
+      SYSTEM_ID, CATEGORIES[body.cat] ? body.cat : 'alert', text, image, validCoords(lat, lng) ? lat : 0, validCoords(lat, lng) ? lng : 0, t, t + days * DAY, reach);
+    return sendJson(res, 201, { ok: true, id: Number(r.lastInsertRowid) });
+  }
+
+  /* ----- shops (verified, paid) ----- */
+  if (method === 'GET' && p === '/api/admin/businesses') {
+    const rows = all(`SELECT b.*, (SELECT COUNT(*) FROM posts p WHERE p.biz_id = b.id) AS posts,
+        (SELECT COALESCE(SUM(amount), 0) FROM payments y WHERE y.biz_id = b.id) AS paid FROM businesses b ORDER BY b.plan_until DESC`);
+    const payments = all('SELECT y.*, b.name FROM payments y LEFT JOIN businesses b ON b.id = y.biz_id ORDER BY y.id DESC LIMIT 50');
+    return sendJson(res, 200, { businesses: rows, payments });
+  }
+  if (method === 'POST' && p === '/api/admin/businesses') {
+    const body = await readJson(req, 5000);
+    const name = cleanText(body.name, 60), phone = String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 20), wa = String(body.whatsapp || '').replace(/[^\d]/g, '').slice(0, 20);
+    if (name.length < 2) return fail(res, 400, 'اكتب اسم المحل');
+    const days = Math.min(400, Math.max(1, int(body.days, 30))), maxHours = [24, 48, 72, 168].includes(int(body.maxHours)) ? int(body.maxHours) : 72;
+    if (body.id) {
+      const b = get('SELECT * FROM businesses WHERE id = ?', int(body.id));
+      if (!b) return fail(res, 404, 'غير موجود');
+      run('UPDATE businesses SET name = ?, phone = ?, whatsapp = ?, note = ?, max_hours = ? WHERE id = ?', name, phone, wa, cleanText(body.note, 300), maxHours, b.id);
+      bizCache.delete(b.id);
+      return sendJson(res, 200, { ok: true });
+    }
+    // the shop owner's phone is linked by the secret code shown in their هون app (حسابي)
+    const owner = get('SELECT * FROM users WHERE code_hash = ?', codeHash(body.code));
+    if (!owner) return fail(res, 404, 'ما لقينا حساب بهالرمز. الرمز موجود بتطبيق صاحب المحل ← حسابي');
+    if (get('SELECT 1 AS x FROM businesses WHERE user_id = ?', owner.id)) return fail(res, 409, 'هاد الحساب مربوط بمحل من قبل');
+    const r = run('INSERT INTO businesses(user_id, name, phone, whatsapp, note, max_hours, plan_until, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      owner.id, name, phone, wa, cleanText(body.note, 300), maxHours, now() + days * DAY, now());
+    if (num(body.amount, 0) > 0) run('INSERT INTO payments(biz_id, amount, what, created_at) VALUES (?, ?, ?, ?)', Number(r.lastInsertRowid), num(body.amount), `اشتراك ${days} يوم`, now());
+    return sendJson(res, 201, { ok: true });
+  }
+  if (method === 'POST' && (m0 = /^\/api\/admin\/business\/(\d+)\/(renew|stop|delete)$/.exec(p))) {
+    const body = await readJson(req, 2000);
+    const b = get('SELECT * FROM businesses WHERE id = ?', int(m0[1]));
+    if (!b) return fail(res, 404, 'غير موجود');
+    if (m0[2] === 'renew') {
+      const days = Math.min(400, Math.max(1, int(body.days, 30)));
+      run('UPDATE businesses SET plan_until = ? WHERE id = ?', Math.max(b.plan_until, now()) + days * DAY, b.id);
+      if (num(body.amount, 0) > 0) run('INSERT INTO payments(biz_id, amount, what, created_at) VALUES (?, ?, ?, ?)', b.id, num(body.amount), `تجديد ${days} يوم`, now());
+    }
+    if (m0[2] === 'stop') run('UPDATE businesses SET plan_until = ? WHERE id = ?', now() - 1, b.id);
+    if (m0[2] === 'delete') { run('UPDATE posts SET biz_id = NULL WHERE biz_id = ?', b.id); run('DELETE FROM businesses WHERE id = ?', b.id); }
+    bizCache.delete(b.id);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  /* ----- link the owner's phone so reports reach it as notifications ----- */
+  if (method === 'POST' && p === '/api/admin/link-phone') {
+    const body = await readJson(req, 1000);
+    if (body.unlink) { setSetting('adminUserId', '0'); return sendJson(res, 200, { ok: true }); }
+    const u = get('SELECT * FROM users WHERE code_hash = ?', codeHash(body.code));
+    if (!u) return fail(res, 404, 'ما لقينا حساب بهالرمز. افتح هون على جوالك ← حسابي ← رمزك السري');
+    setSetting('adminUserId', String(u.id));
+    const tokens = get('SELECT COUNT(*) n FROM push_tokens WHERE user_id = ?', u.id).n;
+    if (tokens) notifyUsers([u.id], { title: '🛡️ لوحة هون', body: 'تم ربط جوالك. رح توصلك تنبيهات البلاغات هون.', url: '/admin' });
+    return sendJson(res, 200, { ok: true, tokens });
+  }
+
   if (method === 'POST' && p === '/api/admin/logout') {
     adminSessions.delete(parseCookies(req).ftt_admin);
     res.setHeader('Set-Cookie', 'ftt_admin=; Path=/; Max-Age=0');

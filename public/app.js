@@ -181,8 +181,15 @@ $('#filters').addEventListener('click', (e) => {
 });
 $('#composeCats').addEventListener('click', (e) => {
   const b = e.target.closest('[data-ccat]'); if (!b) return;
-  state.composeCat = b.dataset.ccat; renderFilters();
+  state.composeCat = b.dataset.ccat; renderFilters(); syncAskToggle();
 });
+// "ask the place" only makes sense for questions, and not for locked messages
+function syncAskToggle() {
+  const show = state.composeCat === 'ask' && !$('#composeLock').checked;
+  $('#askToggle').hidden = !show;
+  if (!show) $('#composeAsk').checked = false;
+}
+$('#composeLock').addEventListener('change', syncAskToggle);
 $$('.radius button').forEach((b) => {
   b.classList.toggle('on', Number(b.dataset.r) === state.radius);
   b.addEventListener('click', () => {
@@ -235,8 +242,33 @@ function sealedHtml(p) {
     </div>
   </article>`;
 }
+const ICON_PHONE = '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg>';
+const ICON_WA = '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19Z"/><path d="M9 9.5c.3 2 2.2 4.2 4.5 4.8l1-1 2 .8c-.2 1-1 1.7-2 1.7-3.3 0-6.5-3.2-6.5-6.5 0-1 .7-1.8 1.7-2l.8 2Z"/></svg>';
+const ICON_GO = '<svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2Z"/></svg>';
+function bizHtml(p) {
+  if (!p.biz) return '';
+  const b = p.biz, acts = [];
+  if (b.phone) acts.push(`<a href="tel:${esc(b.phone)}">${ICON_PHONE}اتصل</a>`);
+  if (b.whatsapp) acts.push(`<a class="wa" href="https://wa.me/${esc(b.whatsapp)}?text=${encodeURIComponent('شفت عرضكم على هون: ' + p.text.slice(0, 60))}" target="_blank" rel="noopener">${ICON_WA}واتساب</a>`);
+  if (p.at) acts.push(`<a href="https://www.google.com/maps/dir/?api=1&destination=${p.at.lat},${p.at.lng}" target="_blank" rel="noopener">${ICON_GO}الاتجاهات</a>`);
+  return `<div class="biz-line"><span class="check">✓</span>${esc(b.name)}</div>` + (acts.length ? `<div class="biz-actions">${acts.join('')}</div>` : '');
+}
+const MEGAPHONE = '<svg viewBox="0 0 24 24"><path d="M3 10v4h3l6 4V6L6 10Z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>';
+function officialHtml(p) {
+  return `
+  <article class="card official" data-id="${p.id}" style="--c:var(--accent)">
+    <div class="card-head">
+      <span class="official-badge">${MEGAPHONE}هون</span><span class="pin-tag">رسمي</span>
+      ${p.distText ? `<span class="dot">•</span><span>${esc(p.distText)}</span>` : ''}<span class="dot">•</span><span>${ago(p.ago)}</span>
+    </div>
+    <p class="card-text">${esc(p.text)}</p>
+    ${p.image ? `<img class="card-img" src="${p.image}" alt="" loading="lazy">` : ''}
+    <div class="card-foot"><span style="flex:1"></span><button class="share-btn" data-act="share" aria-label="شارك كصورة">${SHARE_ICON}</button></div>
+  </article>`;
+}
 function cardHtml(p, { inThread = false } = {}) {
   if (p.sealed) return sealedHtml(p);
+  if (p.official) return officialHtml(p);
   const cat = state.me.categories[p.cat] || '';
   return `
   <article class="card ${p.justOpened ? 'just-opened' : ''}" data-id="${p.id}" style="--c:${COLORS[p.cat] || COLORS.chat}">
@@ -247,6 +279,7 @@ function cardHtml(p, { inThread = false } = {}) {
       ${p.locked ? `<span class="unlocked-tag" title="${opensText(p.opens)}">🔓 ${p.mine ? ar(p.opens) : 'انفتحتلك'}</span>` : ''}
       ${MORE_BTN}
     </div>
+    ${bizHtml(p)}
     <p class="card-text">${esc(p.text)}</p>
     ${p.image ? `<img class="card-img" src="${p.image}" alt="صورة مرفقة بالرسالة" loading="lazy">` : ''}
     ${p.imageHeld ? `<div class="img-held">🕓 ${p.mine ? 'صورتك بانتظار المراجعة، وبتظهر للناس بعد الموافقة' : 'في صورة بانتظار المراجعة'}</div>` : ''}
@@ -326,13 +359,16 @@ document.addEventListener('click', async (e) => {
   if (!post) return;
   if (act === 'share') return openShare(post);
   if (act === 'menu') return openMenu(post);
+  if (post.official) return;
   if (post.sealed) return toast('🔒 هاي رسالة مقفولة. امشي لمكانها لتنفتح');
   if (act === 'up' || act === 'down') return vote(post, act === 'up' ? 1 : -1);
   if (act === 'thread') return openThread(post);
   if (act === 'menu') return openMenu(post);
 });
 
+const buzz = (ms = 12) => { try { navigator.vibrate?.(ms); } catch {} };
 async function vote(post, v) {
+  buzz();
   const next = post.myVote === v ? 0 : v;
   try {
     const r = await api(`/api/posts/${post.id}/vote`, { method: 'POST', body: { v: next } });
@@ -397,7 +433,7 @@ function openCompose() {
   if (!state.loc) return openPlaceSheet();
   if (state.me.banned) return toast('حسابك موقوف من النشر');
   $('#composeError').hidden = true;
-  renderTtl();
+  renderTtl(); syncAskToggle();
   renderFilters();
   showSheet('#composeSheet');
   setTimeout(() => $('#composeText').focus(), 250);
@@ -456,12 +492,14 @@ $('#composeSend').addEventListener('click', async () => {
     // a fresh GPS reading at the moment of sending, so the message lands exactly where you are
     let loc = state.loc;
     if (!loc.spot) { try { loc = await askGps(); state.loc = loc; } catch {} }
-    const r = await api('/api/posts', { method: 'POST', body: { text, cat: state.composeCat, ttlHours: state.composeTtl, locked: $('#composeLock').checked, lat: loc.lat, lng: loc.lng, image: state.image } });
+    const r = await api('/api/posts', { method: 'POST', body: { text, cat: state.composeCat, ttlHours: state.composeTtl, locked: $('#composeLock').checked, alertNearby: $('#composeAsk').checked, lat: loc.lat, lng: loc.lng, image: state.image } });
     $('#composeText').value = ''; $('#composeText').dispatchEvent(new Event('input'));
     $('#photoRemove').click();
     closeSheet();
     toast(($('#composeLock').checked ? 'انقفلت 🔒 وما بيقرأها إلا اللي بيوصل هون. ' : 'انزرعت 📍 ') + 'بتختفي بعد ' + hoursText(state.composeTtl));
-    $('#composeLock').checked = false;
+    if (r.alerted) setTimeout(() => toast(`🔔 وصل سؤالك لـ ${ar(r.alerted)} ${r.alerted === 1 ? 'شخص' : 'أشخاص'} حواليك`), 2700);
+    $('#composeLock').checked = false; $('#composeAsk').checked = false; syncAskToggle();
+    buzz();
     askNotificationsOnce();
     state.posts.unshift(r.post);
     if (!state.cat) saveFeedCache();
@@ -518,6 +556,93 @@ $('#replyForm').addEventListener('submit', async (e) => {
   catch (er) { if (er.status === 428) { const t = state.thread; openTerms(() => openThread(t)); } else toast(er.message); }
   finally { input.disabled = false; input.focus(); }
 });
+
+/* ---------- radar: where the messages are, roughly, around you ---------- */
+const CAT_HEX = { ask: '#2f6fdb', alert: '#e2531d', lost: '#8e44ad', offer: '#1e9e63', chat: '#9aa1b5' };
+function hashJitter(id) { let h = id * 2654435761 >>> 0; return ((h % 1000) / 1000) - 0.5; }
+function openRadar() {
+  const R = 150, km = state.radius;
+  const posts = state.posts.filter((p) => !p.official && p.dist != null);
+  const fmt = (m) => (m >= 1000 ? `${ar(+(m / 1000).toFixed(1))} كم` : `${ar(Math.round(m / 50) * 50)} م`);
+  let g = `<defs><radialGradient id="sweepGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(${R})">
+      <stop offset="0" stop-color="#fca311" stop-opacity=".0"/><stop offset="1" stop-color="#fca311" stop-opacity=".22"/></radialGradient></defs>
+    <circle class="bg" r="${R + 14}"/>
+    <path class="sweep" d="M0 0 L0 ${-R} A${R} ${R} 0 0 1 ${R * Math.sin(Math.PI / 5)} ${-R * Math.cos(Math.PI / 5)} Z"/>`;
+  for (const f of [1 / 3, 2 / 3, 1]) g += `<circle class="ring" r="${R * f}"/><text class="lbl" x="4" y="${-R * f + 12}">${fmt(km * 1000 * f)}</text>`;
+  g += `<line class="axis" x1="${-R}" y1="0" x2="${R}" y2="0"/><line class="axis" x1="0" y1="${-R}" x2="0" y2="${R}"/>
+    <text class="north" x="0" y="${-R - 2}" text-anchor="middle">ش</text>`;
+  for (const p of posts) {
+    const rr = Math.min(1, Math.max(0.06, p.dist / (km * 1000))) * R;
+    const deg = p.dir == null ? (hashJitter(p.id) + 0.5) * 360 : p.dir * 45 + hashJitter(p.id) * 36;
+    const x = rr * Math.sin(deg * Math.PI / 180), y = -rr * Math.cos(deg * Math.PI / 180);
+    const color = p.sealed ? '#fca311' : CAT_HEX[p.cat] || CAT_HEX.chat;
+    g += `<g class="blip" data-blip="${p.id}" tabindex="0" role="button" aria-label="${esc(p.sealed ? 'رسالة مقفولة' : p.text.slice(0, 40))}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+      <circle r="${p.sealed ? 8 : 6.5}" fill="${color}"/>${p.sealed ? '<text text-anchor="middle" y="3.5">🔒</text>' : ''}</g>`;
+  }
+  g += `<circle class="me-pulse" r="7"/><circle class="me" r="5.5"/>`;
+  $('#radar').innerHTML = g;
+  $('#radarNote').textContent = posts.length ? `${ar(posts.length)} ${posts.length <= 10 ? 'رسائل' : 'رسالة'} حواليك، والشمال لفوق. اضغط على أي نقطة لتشوفها.` : 'ما في رسائل حواليك هلأ. كبّر النطاق أو ازرع أول رسالة.';
+  $('#radarLegend').innerHTML = Object.entries(state.me.categories).map(([k, v]) => `<span style="--c:${CAT_HEX[k]}"><i></i>${v}</span>`).join('') + '<span style="--c:#fca311"><i></i>مقفولة</span>';
+  showSheet('#radarSheet');
+}
+$('#radarBtn').addEventListener('click', openRadar);
+$('#radar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-blip]'); if (!b) return;
+  closeSheet();
+  const card = $(`#feed .card[data-id="${b.dataset.blip}"]`);
+  if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+});
+$('#radar').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-blip]')) e.target.closest('[data-blip]').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+
+/* ---------- pull down to refresh ---------- */
+(() => {
+  let y0 = null, pulling = false;
+  const ptr = $('#ptr'), MAX = 90, GO = 64;
+  addEventListener('touchstart', (e) => { y0 = !openSheet && scrollY <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { pulling = false; ptr.style.opacity = 0; return; }
+    pulling = true;
+    const d = Math.min(MAX, dy * 0.5);
+    ptr.style.transition = 'none'; ptr.style.opacity = Math.min(1, d / GO);
+    ptr.style.transform = `translateY(${d - 20}px) rotate(${d * 4}deg)`;
+    ptr.classList.toggle('ready', d >= GO);
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    if (!pulling) { y0 = null; return; }
+    const ready = ptr.classList.contains('ready');
+    pulling = false; y0 = null;
+    ptr.style.transition = 'transform .25s, opacity .25s';
+    if (!ready) { ptr.style.opacity = 0; ptr.style.transform = 'translateY(-60px)'; return; }
+    ptr.classList.add('go'); ptr.style.transform = 'translateY(44px)'; buzz(15);
+    await refreshHere();
+    ptr.classList.remove('go', 'ready'); ptr.style.opacity = 0; ptr.style.transform = 'translateY(-60px)';
+  });
+})();
+
+/* ---------- first-time intro ---------- */
+function runOnboarding() {
+  return new Promise((done) => {
+    const ob = $('#onboard'), n = $$('#obTrack .ob-slide').length; let i = 0;
+    const show = () => {
+      $('#obTrack').style.transform = `translateX(${i * 100}%)`;   // RTL: slides move to the right
+      $$('#obDots i').forEach((d, k) => d.classList.toggle('on', k === i));
+      $('#obNext').textContent = i === n - 1 ? 'يلا نبلّش' : 'التالي';
+    };
+    const finish = () => { store.set('ftt.onboarded', true); ob.hidden = true; done(); };
+    $('#obNext').onclick = () => (i < n - 1 ? (i++, show()) : finish());
+    $('#obSkip').onclick = finish;
+    let x0 = null;
+    ob.ontouchstart = (e) => { x0 = e.touches[0].clientX; };
+    ob.ontouchend = (e) => {
+      if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) < 40) return;
+      i = Math.max(0, Math.min(n - 1, i + (dx > 0 ? 1 : -1))); show();   // swipe right = next (RTL)
+    };
+    ob.hidden = false; show();
+  });
+}
 
 /* ---------- share as an image (story size) ---------- */
 const HEX = { ask: '#2f6fdb', alert: '#e2531d', lost: '#8e44ad', offer: '#1e9e63', chat: '#7a8094' };
@@ -623,6 +748,10 @@ $('#meBtn').addEventListener('click', async () => {
   $('#meKarma').textContent = ar(state.me.karma);
   $('#mePosts').textContent = ar(state.me.livePosts);
   renderMyCode();
+  const biz = state.me.business;
+  $('#meBiz').hidden = !biz;
+  if (biz) $('#meBiz').innerHTML = `🏪 <b>${esc(biz.name)}</b> — حساب محل موثّق ✓<br>فعّال لحد ${new Date(biz.until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}. رسائلك بتطلع باسم المحل، ومعها أزرار اتصل وواتساب والاتجاهات.`;
+  $('#prefAsk').checked = state.me.askAlerts !== false;
   showSheet('#meSheet');
 });
 
@@ -822,6 +951,10 @@ $('#restoreGo').addEventListener('click', async () => {
   } catch (e) { err.textContent = e.message; err.hidden = false; }
   finally { btn.disabled = false; }
 });
+$('#prefAsk').addEventListener('change', async (e) => {
+  try { await api('/api/account/prefs', { method: 'POST', body: { askAlerts: e.target.checked } }); state.me.askAlerts = e.target.checked; store.set('ftt.me', state.me); }
+  catch (er) { e.target.checked = !e.target.checked; toast(er.message); }
+});
 $('#clearBlocks').addEventListener('click', async () => {
   try { await api('/api/blocks/clear', { method: 'POST' }); closeSheet(); toast('ألغينا الحظر'); loadFeed({ silent: true }); } catch (e) { toast(e.message); }
 });
@@ -859,7 +992,7 @@ async function start() {
   const wantsDelete = location.hash === '#delete';
   if (wantsDelete) history.replaceState(null, '', location.pathname + location.search);
   if (scanned && openRestoreWith(scanned)) { /* restore sheet is open */ }
-  else if (!store.get('ftt.welcomed')) openWelcome();
+  else if (!store.get('ftt.welcomed')) { if (!store.get('ftt.onboarded')) await runOnboarding(); openWelcome(); }
   else if (wantsDelete) { locate(); setTimeout(() => showSheet('#deleteSheet'), 300); }
   else if (!state.me.termsAccepted) openTerms();
   else locate();

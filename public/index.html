@@ -51,10 +51,16 @@
       <button data-sort="near">الأقرب</button>
       <button data-sort="top">الأكثر تفاعلاً</button>
     </div>
+    <div class="tools">
+    <button class="refresh" id="radarBtn" aria-label="الرادار">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+    </button>
     <button class="refresh" id="refreshBtn" aria-label="تحديث">
       <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
     </button>
+    </div>
   </div>
+  <div class="ptr" id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></div>
 
   <main id="feed" class="feed" aria-live="polite"></main>
 
@@ -99,6 +105,12 @@
     <span class="lt-text"><b>رسالة مقفولة</b><small>ما بتنقرأ إلا للي بيوصل لهون بنفسه، زي كنز أو مفاجأة</small></span>
     <span class="lt-switch" aria-hidden="true"></span>
   </label>
+  <label class="lock-toggle ask-toggle" id="askToggle" hidden>
+    <input type="checkbox" id="composeAsk">
+    <span class="lt-ico" aria-hidden="true">🔔</span>
+    <span class="lt-text"><b>اسأل المكان</b><small>بيوصل إشعار لكل اللي حواليك بأقل من ٥٠٠ م (مرة كل ساعتين)</small></span>
+    <span class="lt-switch" aria-hidden="true"></span>
+  </label>
   <ul class="promises">
     <li><span>📍</span><span>بتنزرع <b id="composePlace">بمكانك الحالي</b>، وبتضل هون حتى لو مشيت</span></li>
     <li><span>⏳</span><span>بتختفي لحالها بعد <b id="composeTtl">24 ساعة</b>، هي والردود</span></li>
@@ -134,6 +146,17 @@
   <a class="ghost share-save" id="shareSave" download="hon.png">حفظ الصورة</a>
 </section>
 
+<section class="sheet tall" id="radarSheet" hidden aria-label="الرادار">
+  <div class="grab"></div>
+  <div class="sheet-head">
+    <h2>📡 الرادار</h2>
+    <button class="icon-btn close" data-close aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <p class="muted" id="radarNote">كل نقطة رسالة حواليك، والشمال لفوق. اضغط على أي نقطة لتشوفها.</p>
+  <div class="radar-wrap"><svg id="radar" viewBox="-170 -170 340 340" role="img" aria-label="رادار الرسائل حواليك"></svg></div>
+  <div class="radar-legend" id="radarLegend"></div>
+</section>
+
 <section class="sheet" id="menuSheet" hidden aria-label="خيارات">
   <div class="grab"></div>
   <div class="menu" id="menu"></div>
@@ -165,6 +188,9 @@
     <div><b id="mePosts">٠</b><span>رسائلك الحية</span></div>
   </div>
   <p class="muted">النقاط بتطلع من تقييم الناس لرسائلك. ما حدا بيشوفها غيرك. لما تكثر التقييمات السلبية بتنحصر بـ رسالة وحدة باليوم.</p>
+  <div class="biz-card" id="meBiz" hidden></div>
+  <label class="pref-row"><span><b>🔔 أسئلة اللي حواليك</b><small>إشعار لما حدا قريب منك يسأل سؤال (٣ باليوم كحد أقصى)</small></span>
+    <input type="checkbox" id="prefAsk"><span class="lt-switch" aria-hidden="true"></span></label>
   <div class="code-card">
     <div class="code-top"><b>🔑 رمزك السري</b><small>بيرجعلك حسابك على أي جوال</small></div>
     <div class="code-box"><span id="meCode" dir="ltr">••••-••••-••••</span><button class="copy-btn" data-copy="#meCode">نسخ</button></div>
@@ -239,6 +265,31 @@
   <p class="form-error" id="restoreErr" hidden></p>
   <button class="primary" id="restoreGo">رجّع حسابي</button>
 </section>
+
+<div class="onboard" id="onboard" hidden>
+  <button class="ob-skip" id="obSkip">تخطّي</button>
+  <div class="ob-track" id="obTrack">
+    <section class="ob-slide">
+      <div class="ob-art"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="ring"/><circle cx="60" cy="60" r="38" class="ring"/><path d="M60 82s-15-12-15-24a15 15 0 0 1 30 0c0 12-15 24-15 24Z" class="pin"/><circle cx="60" cy="58" r="5.5" class="dotc"/></svg></div>
+      <h2>المكان بيحكي</h2>
+      <p>شو صاير حواليك هلأ؟ رسائل من الناس اللي حواليك، مزروعة بمكانها: سؤال، تنبيه، غرض ضايع، أو عرض قريب.</p>
+    </section>
+    <section class="ob-slide">
+      <div class="ob-art"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="ring"/><path d="M44 30h32M44 90h32M48 30c0 16 24 18 24 30S48 74 48 90M72 30c0 16-24 18-24 30s24 14 24 30" class="line"/><path d="M53 84h14l-7-8Z" class="pin"/></svg></div>
+      <h2>بتختفي لحالها</h2>
+      <p>إنت بتختار قديش تضل رسالتك: من ساعة لـ ٢٤ ساعة. وبعدها بتختفي هي وردودها وصورتها. بدون اسم وبدون رقم.</p>
+    </section>
+    <section class="ob-slide">
+      <div class="ob-art"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="ring"/><rect x="40" y="56" width="40" height="32" rx="8" class="pin"/><path d="M47 56V47a13 13 0 0 1 26 0v9" class="line"/><circle cx="60" cy="72" r="4" class="dotc"/></svg></div>
+      <h2>رسائل مقفولة 🔒</h2>
+      <p>في رسائل ما بتنفتح إلا لما توصل لمكانها بنفسك، زي الكنز. امشي، واكتشف شو مخبّى حواليك.</p>
+    </section>
+  </div>
+  <div class="ob-foot">
+    <div class="ob-dots" id="obDots"><i class="on"></i><i></i><i></i></div>
+    <button class="primary" id="obNext">التالي</button>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status" hidden></div>
 
