@@ -58,7 +58,7 @@ export const TEST_SPOTS = [
   { id: 'old', name: 'البلدة القديمة', lat: 31.5247, lng: 35.1107 },
 ];
 
-/* ---------- pulse: how many people opened هون around here lately ---------- */
+/* ---------- pulse: how many people opened طيف around here lately ---------- */
 // Kept only in memory, on the ~100 m grid, for 15 minutes — never stored, never shown per person.
 const presence = new Map();   // user id → { lat, lng, t }
 function pulse(me, lat, lng, km) {
@@ -104,7 +104,7 @@ function notifyAdmin(what) {
   if (now() - lastAdminPing < 5 * 60_000) return;     // at most one ping every 5 minutes
   lastAdminPing = now();
   const n = pendingAdminNews; pendingAdminNews = 0;
-  notifyUsers([adminId], { title: '🛡️ لوحة هون', body: n > 1 ? `في ${n} أشياء جديدة بانتظار مراجعتك` : what, url: '/admin' });
+  notifyUsers([adminId], { title: '🛡️ لوحة طيف', body: n > 1 ? `في ${n} أشياء جديدة بانتظار مراجعتك` : what, url: '/admin' });
 }
 
 /* ---------- "ask the place": a question that pings people nearby ---------- */
@@ -358,7 +358,7 @@ async function api(req, res, url, me) {
     if (sort === 'near') posts.sort((a, b2) => a.dist - b2.dist);
     else if (sort === 'top') posts.sort((a, b2) => (b2.score + b2.replies) - (a.score + a.replies));
     posts = posts.slice(0, 150);
-    // official announcements from هون: pinned on top for everyone inside their reach (0 = everywhere)
+    // official announcements from طيف: pinned on top for everyone inside their reach (0 = everywhere)
     if (!cat) {
       const off = all(`SELECT p.*, 0 AS reply_count FROM posts p WHERE p.official = 1 AND p.status = 'live' AND p.expires_at > ? ORDER BY p.created_at DESC LIMIT 20`, now())
         .filter((r) => !r.reach_km || distanceM(lat, lng, r.lat, r.lng) <= r.reach_km * 1000)
@@ -457,7 +457,7 @@ async function api(req, res, url, me) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (post.official && (action === '/vote' || (action === '/replies' && method === 'POST'))) return fail(res, 400, 'هاي رسالة رسمية من هون');
+    if (post.official && (action === '/vote' || (action === '/replies' && method === 'POST'))) return fail(res, 400, 'هاي رسالة رسمية من طيف');
     if ((action === '/replies' || action === '/vote') && !canRead(post, me))
       return fail(res, 403, 'هاي رسالة مقفولة 🔒 امشي لمكانها لتنفتح');
 
@@ -965,7 +965,7 @@ async function adminApi(req, res, url) {
     return sendJson(res, 200, { ok: true, until });
   }
 
-  /* ----- official announcements from هون ----- */
+  /* ----- official announcements from طيف ----- */
   if (method === 'POST' && p === '/api/admin/announce') {
     const body = await readJson(req, 2_500_000);
     const text = cleanText(body.text, 500);
@@ -1011,7 +1011,7 @@ async function adminApi(req, res, url) {
       bizCache.delete(b.id);
       return sendJson(res, 200, { ok: true });
     }
-    // the shop owner's phone is linked by the secret code shown in their هون app (حسابي)
+    // the shop owner's phone is linked by the secret code shown in their طيف app (حسابي)
     const owner = get('SELECT * FROM users WHERE code_hash = ?', codeHash(body.code));
     if (!owner) return fail(res, 404, 'ما لقينا حساب بهالرمز. الرمز موجود بتطبيق صاحب المحل ← حسابي');
     if (get('SELECT 1 AS x FROM businesses WHERE user_id = ?', owner.id)) return fail(res, 409, 'هاد الحساب مربوط بمحل من قبل');
@@ -1040,10 +1040,10 @@ async function adminApi(req, res, url) {
     const body = await readJson(req, 1000);
     if (body.unlink) { setSetting('adminUserId', '0'); return sendJson(res, 200, { ok: true }); }
     const u = get('SELECT * FROM users WHERE code_hash = ?', codeHash(body.code));
-    if (!u) return fail(res, 404, 'ما لقينا حساب بهالرمز. افتح هون على جوالك ← حسابي ← رمزك السري');
+    if (!u) return fail(res, 404, 'ما لقينا حساب بهالرمز. افتح طيف على جوالك ← حسابي ← رمزك السري');
     setSetting('adminUserId', String(u.id));
     const tokens = get('SELECT COUNT(*) n FROM push_tokens WHERE user_id = ?', u.id).n;
-    if (tokens) notifyUsers([u.id], { title: '🛡️ لوحة هون', body: 'تم ربط جوالك. رح توصلك تنبيهات البلاغات هون.', url: '/admin' });
+    if (tokens) notifyUsers([u.id], { title: '🛡️ لوحة طيف', body: 'تم ربط جوالك. رح توصلك تنبيهات البلاغات هون.', url: '/admin' });
     return sendJson(res, 200, { ok: true, tokens });
   }
 
@@ -1086,16 +1086,16 @@ function sharePage(req, res, id, sig) {
   let poll = [];
   if (post.poll && !post.locked) { try { poll = JSON.parse(post.poll); } catch {} }
   const replies = get(`SELECT COUNT(*) n FROM replies WHERE post_id = ? AND status = 'live'`, id).n;
-  const desc = post.locked ? 'رسالة مقفولة ما بتنقرأ إلا بمكانها. روح للمكان وافتحها بهون 🔒' : text.slice(0, 160);
-  const title = post.official ? 'هون الرسمي' : biz ? `${biz.name} على هون` : `${CATEGORIES[post.cat] || 'رسالة'} على هون`;
+  const desc = post.locked ? 'رسالة مقفولة ما بتنقرأ إلا بمكانها. روح للمكان وافتحها بطيف 🔒' : text.slice(0, 160);
+  const title = post.official ? 'طيف الرسمي' : biz ? `${biz.name} على طيف` : `${CATEGORIES[post.cat] || 'رسالة'} على طيف`;
   const img = !post.locked && post.image && post.image_state === 'ok' ? `/u/${post.image}` : '';
   let tpl = ''; try { tpl = fs.readFileSync(path.join(PUBLIC_DIR, 'message.html'), 'utf8'); } catch { return notFound(req, res); }
   const fill = {
     TITLE: htmlEsc(title), DESC: htmlEsc(desc), URL: htmlEsc(shareUrl(id)), OG_IMAGE: `${PUBLIC_URL}/og.png`,
-    CAT: htmlEsc(post.official ? '📣 هون الرسمي' : CATEGORIES[post.cat] || ''), COLOR: post.official ? '#fca311' : CAT_COLOR[post.cat] || '#7a8094',
+    CAT: htmlEsc(post.official ? '📣 طيف الرسمي' : CATEGORIES[post.cat] || ''), COLOR: post.official ? '#ffcf3d' : CAT_COLOR[post.cat] || '#7a8094',
     BIZ: biz ? `<p class="m-biz">🏪 <b>${htmlEsc(biz.name)}</b> ✓</p>` : '',
     BODY: post.locked ? '<p class="m-locked">🔒 رسالة مقفولة. ما بتنقرأ إلا لما توصل لمكانها.</p>' : `<p class="m-text">${htmlEsc(text)}</p>`,
-    POLL: poll.length ? `<ul class="m-poll">${poll.map((o) => `<li>${htmlEsc(o)}</li>`).join('')}</ul><p class="m-sub">صوّت من تطبيق هون</p>` : '',
+    POLL: poll.length ? `<ul class="m-poll">${poll.map((o) => `<li>${htmlEsc(o)}</li>`).join('')}</ul><p class="m-sub">صوّت من تطبيق طيف</p>` : '',
     IMAGE: img ? `<img class="m-img" src="${img}" alt="">` : '',
     WHERE: htmlEsc(where), LEFT: htmlEsc(left), REPLIES: replies ? `💬 ${arN(replies)} رد` : '',
   };
@@ -1159,7 +1159,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/admin' || p === '/admin/') return serveFile(req, res, path.join(PUBLIC_DIR, 'admin.html'), 'no-cache');
     if (p === '/sw.js') return serveFile(req, res, path.join(PUBLIC_DIR, 'sw.js'), 'no-cache');
     if (p === '/') {
-      // first visit from a browser (or a link preview bot) gets the landing page; people already using هون get the app
+      // first visit from a browser (or a link preview bot) gets the landing page; people already using طيف get the app
       const ck = parseCookies(req), ref = cleanRef(url.searchParams.get('ref'));
       const inApp = url.searchParams.has('app') || /HonApp/.test(req.headers['user-agent'] || '') || ck[COOKIE];
       if (!inApp && !isBot(req) && req.method === 'GET') refHit(ref, 'visit');
@@ -1227,7 +1227,7 @@ function weeklyReport(force = false) {
   setSetting('weeklyReport', JSON.stringify(r)); setSetting('weeklyReportKey', weekKey);
   const pct = (a, b) => (b ? `${a >= b ? '▲' : '▼'}${Math.abs(Math.round(((a - b) / b) * 100))}٪` : '');
   const adminId = int(getSettings().adminUserId, 0);
-  if (adminId) notifyUsers([adminId], { title: '📊 هون: تقرير الأسبوع',
+  if (adminId) notifyUsers([adminId], { title: '📊 طيف: تقرير الأسبوع',
     body: `${r.newUsers} مستخدم جديد ${pct(r.newUsers, r.newUsersPrev)} · ${r.posts} رسالة ${pct(r.posts, r.postsPrev)} · معدل ${r.activeAvg} باليوم${r.income ? ` · دخل ${r.income} ₪` : ''}`, url: '/admin' });
   return r;
 }
@@ -1239,7 +1239,7 @@ function alertOwner(key, body) {
   const adminId = int(getSettings().adminUserId, 0);
   if (!adminId || now() - (ownerAlerted.get(key) || 0) < 6 * HOUR) return;
   ownerAlerted.set(key, now());
-  notifyUsers([adminId], { title: '🛠️ هون: تنبيه النظام', body, url: '/admin#system' });
+  notifyUsers([adminId], { title: '🛠️ طيف: تنبيه النظام', body, url: '/admin#system' });
 }
 function watchdog() {
   try {
@@ -1253,13 +1253,13 @@ function watchdog() {
   if (process.memoryUsage().rss > 220 * 1024 ** 2) alertOwner('memory', 'التطبيق عم يستهلك ذاكرة كثير. إذا ضل هيك بنعمله إعادة تشغيل.');
 }
 setInterval(watchdog, 10 * 60_000).unref();
-// The server's cron check (deploy/update.sh) leaves a note when it had to restart هون — report it once we're back.
+// The server's cron check (deploy/update.sh) leaves a note when it had to restart طيف — report it once we're back.
 setTimeout(() => {
   const note = path.join(DATA_DIR, '..', 'incident.txt');
   let text = ''; try { text = fs.readFileSync(note, 'utf8').trim(); fs.unlinkSync(note); } catch { return; }
   console.error(`انقطاع وانحل تلقائياً: ${text}`);
-  alertOwner('incident', `هون وقف شوي ورجع يشتغل لحاله ✅ (${text.slice(0, 80)})`);
+  alertOwner('incident', `طيف وقف شوي ورجع يشتغل لحاله ✅ (${text.slice(0, 80)})`);
 }, 15_000).unref();
 
-server.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`هون (Hon) on http://localhost:${PORT}  (admin: /admin)`));
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`طيف (Tayf) on http://localhost:${PORT}  (admin: /admin)`));
 process.on('SIGTERM', () => { server.close(); db.close(); process.exit(0); });

@@ -1,5 +1,5 @@
 @font-face { font-family: 'Readex Pro'; src: url(/fonts/readex-pro.woff2) format('woff2'); font-weight: 160 700; font-style: normal; font-display: swap; }
-:root { --ink:#14213d; --ink-2:#2b3a5c; --muted:#6b7489; --line:#e3e0d8; --bg:#f5f2ea; --card:#fffdf8; --accent:#fca311; }
+:root { --ink:#1b1340; --ink-2:#2b3a5c; --muted:#6b7489; --line:#e3e0d8; --bg:#f5f2ea; --card:#fffdf8; --accent:#ffcf3d; }
 @media (prefers-color-scheme: dark) { :root { --ink:#eef1f8; --ink-2:#c4cbdc; --muted:#8d96ab; --line:#263150; --bg:#0d1426; --card:#141d33; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }

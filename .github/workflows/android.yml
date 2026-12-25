@@ -1,4 +1,4 @@
-# Builds the هون Android app and publishes it as a GitHub release.
+# Builds the طيف Android app and publishes it as a GitHub release.
 # Testers always get the newest build from https://talk.alshaheed.ps/android
 name: Android APK
 
@@ -54,9 +54,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v${{ github.run_number }}
-          name: هون أندرويد — نسخة ${{ github.run_number }}
+          name: طيف أندرويد — نسخة ${{ github.run_number }}
           body: |
-            نسخة تجريبية من تطبيق هون لأندرويد.
+            نسخة تجريبية من تطبيق طيف لأندرويد.
             رابط التنزيل الدائم: https://talk.alshaheed.ps/android
           files: |
             hon.apk

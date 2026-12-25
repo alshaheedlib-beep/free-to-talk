@@ -1,4 +1,4 @@
-// لوحة هون — the owner's control panel.
+// لوحة طيف — the owner's control panel.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,7 +7,7 @@ const CATS = { ask: 'سؤال', alert: 'تنبيه', lost: 'مفقودات', off
 const STATUS = { live: 'ظاهرة', hidden: 'مخفية — بانتظارك', removed: 'محذوفة', scheduled: '⏰ مجدولة' };
 const DEFAULTS = { imageReview: 'new', postTtlHours: 24, reportsToHide: 3, downvotesToHide: 5, postsPerHour: 5, repliesPerHour: 30 };
 const PAGES = { overview: 'الرئيسية', reports: 'البلاغات', photos: 'مراجعة الصور', posts: 'الرسائل', devices: 'الأجهزة',
-  shops: 'المحلات', announce: 'إعلانات هون', mods: 'المشرفين وسجل العمليات', settings: 'الإعدادات', system: 'النظام' };
+  shops: 'المحلات', announce: 'إعلانات طيف', mods: 'المشرفين وسجل العمليات', settings: 'الإعدادات', system: 'النظام' };
 const MOD_PAGES = ['reports', 'photos'];
 let role = 'owner';
 const nf = new Intl.NumberFormat('ar-EG');
@@ -79,7 +79,7 @@ function itemHtml(x, extra = '') {
   const expired = x.expires_at && x.expires_at < Date.now();
   return `<div class="item ${x.status === 'hidden' ? 'hidden-item' : ''}" style="--c:${COLORS[x.cat] || 'var(--line)'}" data-kind="${x.kind}" data-id="${x.id}">
     <div class="meta">
-      ${x.official ? '<span class="pill navy">📣 إعلان هون</span>' : ''}
+      ${x.official ? '<span class="pill navy">📣 إعلان طيف</span>' : ''}
       <span class="pill">${x.kind === 'post' ? (CATS[x.cat] || 'رسالة') : `رد على #${x.post_id}`}</span>
       ${x.biz ? `<span class="pill green">🏪 ${esc(x.biz)}</span>` : ''}
       ${x.locked ? `<span class="pill">🔒 مقفولة${x.opens != null ? ` · انفتحت ${n(x.opens)}` : ''}</span>` : ''}
@@ -424,8 +424,8 @@ async function loadSystem() {
     ['أخطاء أخيرة', n(d.errors.length), d.errors.length ? 'warn' : 'good'],
   ].map(([l, v, c]) => `<div class="${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
   $('#phoneState').innerHTML = d.adminPhone.linked
-    ? (d.adminPhone.tokens ? '✅ جوالك مربوط. رح يوصلك إشعار لما يجي بلاغ أو صورة بدها موافقة.' : '⚠️ جوالك مربوط بس الإشعارات مش مفعّلة عليه. افتح هون ← حسابي ← فعّل الإشعارات.')
-    : 'اربط جوالك عشان توصلك إشعارات البلاغات والصور الجديدة أول بأول. افتح تطبيق هون على جوالك ← حسابي ← انسخ رمزك السري وحطه هون.';
+    ? (d.adminPhone.tokens ? '✅ جوالك مربوط. رح يوصلك إشعار لما يجي بلاغ أو صورة بدها موافقة.' : '⚠️ جوالك مربوط بس الإشعارات مش مفعّلة عليه. افتح طيف ← حسابي ← فعّل الإشعارات.')
+    : 'اربط جوالك عشان توصلك إشعارات البلاغات والصور الجديدة أول بأول. افتح تطبيق طيف على جوالك ← حسابي ← انسخ رمزك السري وحطه هون.';
   $('#phoneForm').hidden = d.adminPhone.linked; $('#unlinkPhone').hidden = !d.adminPhone.linked;
   $('#pwState').textContent = d.passwordSetHere ? 'كلمة السر متغيّرة من اللوحة ✓. لما تغيّرها، كل الأجهزة الثانية بتطلع.' : '⚠️ لسا كلمة السر الأصلية تبعت التنصيب. غيّرها هلأ.';
   $('#pushState').textContent = d.push ? '✅ الإشعارات شغّالة.' : d.pushKeyFile ? '⚠️ في ملف مفتاح بس ما اشتغل. ارفع مفتاح جديد.' : '⚠️ الإشعارات طافية لحد ما ترفع مفتاح.';

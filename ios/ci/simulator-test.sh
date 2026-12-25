@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on GitHub's Mac: boots an iPhone simulator, installs هون, puts it at the Polytechnic and takes screenshots.
+# Runs on GitHub's Mac: boots an iPhone simulator, installs طيف, puts it at the Polytechnic and takes screenshots.
 set -x
 mkdir -p shots
 UDID=$(xcrun simctl list devices available -j | python3 -c "

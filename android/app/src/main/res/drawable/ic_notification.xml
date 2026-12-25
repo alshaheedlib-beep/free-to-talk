@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the هون pin, white, for the status bar -->
+<!-- the طيف ghost, white, for the status bar (eyes are holes) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M14,19 C11.4,16.4 10,14.8 10,12.4 A4,4 0 1,1 18,12.4 C18,14.8 16.6,16.4 14,19 Z M14,19 L6,19" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M14,12.4 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M110,250 C110,150 176,84 256,84 C336,84 402,150 402,250 V392 Q402,456 353.5,452 Q305,456 305,392 Q305,456 256.5,452 Q208,456 208,392 Q208,456 159,452 Q110,456 110,392 Z M204,191 A33,41 0 1,0 204,273 A33,41 0 1,0 204,191 Z M308,191 A33,41 0 1,0 308,273 A33,41 0 1,0 308,191 Z" />
 </vector>

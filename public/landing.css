@@ -1,6 +1,6 @@
-/* هون — landing page */
+/* طيف — landing page */
 html:has(.ld) { overflow-x: hidden; }
-.ld { --navy: #14213d; background: var(--bg); overflow-x: clip; }
+.ld { --navy: #1b1340; background: var(--bg); overflow-x: clip; }
 .ld section, .ld-top, .ld-foot { max-width: 1120px; margin-inline: auto; padding-inline: 20px; }
 .ld h1, .ld h2, .ld h3 { margin: 0; line-height: 1.25; }
 .ld svg { width: 24px; height: 24px; }
@@ -17,7 +17,7 @@ html:has(.ld) { overflow-x: hidden; }
 .kicker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-offer); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-offer) 25%, transparent); animation: pulse 2s infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px transparent; } }
 .hero h1 { font-size: clamp(2.3rem, 7vw, 4rem); font-weight: 700; letter-spacing: -.01em; }
-.hero h1 em { font-style: normal; color: var(--accent); position: relative; }
+.hero h1 em { font-style: normal; color: var(--ink); background: linear-gradient(transparent 58%, var(--accent) 58%, var(--accent) 92%, transparent 92%); padding: 0 .08em; }
 .hero .lead { font-size: clamp(1.02rem, 2.2vw, 1.2rem); color: var(--ink-2); margin: 18px 0 28px; max-width: 34em; line-height: 1.8; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; }
 .cta.center { justify-content: center; }
@@ -38,7 +38,7 @@ html:has(.ld) { overflow-x: hidden; }
 .p2 { margin-inline-start: -80px; margin-top: 60px; transform: rotate(4deg); }
 @media (max-width: 480px) { .phone { width: 190px; } .p2 { margin-inline-start: -70px; margin-top: 40px; } }
 @media (max-width: 360px) { .phone { width: 165px; } }
-.qr-card { position: absolute; z-index: 3; bottom: 30px; inset-inline-end: 0; background: #fff; border-radius: 20px; padding: 12px 12px 10px; box-shadow: 0 20px 40px -16px rgba(20, 33, 61, .5); display: grid; justify-items: center; gap: 4px; color: #14213d; font-size: .8rem; font-weight: 600; }
+.qr-card { position: absolute; z-index: 3; bottom: 30px; inset-inline-end: 0; background: #fff; border-radius: 20px; padding: 12px 12px 10px; box-shadow: 0 20px 40px -16px rgba(20, 33, 61, .5); display: grid; justify-items: center; gap: 4px; color: #1b1340; font-size: .8rem; font-weight: 600; }
 .qr-card svg { width: 150px; height: 150px; display: block; }
 
 /* how */

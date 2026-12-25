@@ -28,7 +28,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * "هون" for Android: a thin shell around https://talk.alshaheed.ps.
+ * "طيف" for Android: a thin shell around https://talk.alshaheed.ps.
  * Everything the user sees comes from the server, so every update pushed to GitHub
  * reaches installed apps right away — no new APK needed.
  */
@@ -83,11 +83,11 @@ public class MainActivity extends Activity {
     private static final String OFFLINE_HTML =
         "<!doctype html><html dir='rtl'><meta name='viewport' content='width=device-width,initial-scale=1'>"
         + "<body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;"
-        + "background:#f5f2ea;color:#14213d;font-family:sans-serif;text-align:center;padding:24px;box-sizing:border-box'>"
+        + "background:#f5f2ea;color:#1b1340;font-family:sans-serif;text-align:center;padding:24px;box-sizing:border-box'>"
         + "<div style='font-size:56px'>📍</div><h2 style='margin:12px 0 6px'>ما في اتصال</h2>"
         + "<p style='color:#6b7489;margin:0 0 22px'>تأكد من الإنترنت وجرّب مرة ثانية</p>"
         + "<button onclick='location.replace(\"" + BuildConfig.APP_URL + "\")' style='border:0;border-radius:14px;"
-        + "padding:14px 30px;background:#fca311;color:#3d2600;font-size:17px;font-weight:bold'>إعادة المحاولة</button></body></html>";
+        + "padding:14px 30px;background:#ffcf3d;color:#3d2600;font-size:17px;font-weight:bold'>إعادة المحاولة</button></body></html>";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -95,11 +95,11 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#F5F2EA"));
+        web.setBackgroundColor(Color.parseColor("#FBF6EA"));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // Navy splash with the logo + a small spinner stays until the page has painted — never a white screen.
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#14213D"));
+        root.setBackgroundColor(Color.parseColor("#1b1340"));
         web.setVisibility(View.INVISIBLE);
         root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
         float dp = getResources().getDisplayMetrics().density;
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         logo.setImageResource(R.mipmap.ic_launcher_foreground);
         splash.addView(logo, new android.widget.LinearLayout.LayoutParams((int) (160 * dp), (int) (160 * dp)));
         android.widget.ProgressBar spin = new android.widget.ProgressBar(this);
-        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#FCA311")));
+        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#ffcf3d")));
         android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams((int) (28 * dp), (int) (28 * dp));
         sp.topMargin = (int) (8 * dp);
         splash.addView(spin, sp);
@@ -235,7 +235,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             // older Android: hand it to the share sheet (Save to gallery / Drive / WhatsApp to yourself)
-            shareImage(base64, "رمز حسابي بهون");
+            shareImage(base64, "رمز حسابي بطيف");
             return false;
         }
 
@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
                     .putExtra(Intent.EXTRA_STREAM, uri)
                     .putExtra(Intent.EXTRA_TEXT, text)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                runOnUiThread(() -> startActivity(Intent.createChooser(send, "شارك هون")));
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "شارك طيف")));
             } catch (Exception ignored) { }
         }
 

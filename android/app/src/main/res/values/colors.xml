@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="navy">#14213D</color>
-    <color name="paper">#F5F2EA</color>
-    <color name="accent">#FCA311</color>
+    <color name="navy">#1B1340</color>
+    <color name="paper">#FBF6EA</color>
+    <color name="accent">#FFCF3D</color>
 </resources>

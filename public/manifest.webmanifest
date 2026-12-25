@@ -1,6 +1,6 @@
 {
-  "name": "هون — المكان بيحكي",
-  "short_name": "هون",
+  "name": "طيف — المكان بيحكي",
+  "short_name": "طيف",
   "description": "رسائل مجهولة بتنزرع بمكانها وبتختفي لحالها",
   "lang": "ar",
   "dir": "rtl",
@@ -9,12 +9,12 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f5f2ea",
-  "theme_color": "#14213d",
+  "background_color": "#fbf6ea",
+  "theme_color": "#1b1340",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

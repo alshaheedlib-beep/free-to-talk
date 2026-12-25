@@ -10,7 +10,7 @@ import android.graphics.Color;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
-/** Receives "someone replied" notifications from the هون server. */
+/** Receives "someone replied" notifications from the طيف server. */
 public class PushService extends FirebaseMessagingService {
 
     @Override
@@ -35,7 +35,7 @@ public class PushService extends FirebaseMessagingService {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notif = new Notification.Builder(ctx, "replies")
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(Color.parseColor("#FCA311"))
+            .setColor(Color.parseColor("#FFCF3D"))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new Notification.BigTextStyle().bigText(body))

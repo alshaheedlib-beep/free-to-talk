@@ -121,7 +121,7 @@ function openPlaceSheet(err) {
   else if (gpsOff || (err && err.code === 2)) { note = 'خدمة الموقع (GPS) طافية بالجوال. شغّلها وارجع اضغط «استخدم موقعي الحقيقي».'; fix = 'gps'; }
   else if (err && err.code === 1) {
     note = app === 'android' ? 'التطبيق ممنوع من الموقع. اضغط «افتح الإعدادات» ← الأذونات ← الموقع ← «السماح أثناء استخدام التطبيق».'
-      : app === 'ios' ? 'التطبيق ممنوع من الموقع. افتح الإعدادات ← هون ← الموقع ← «أثناء استخدام التطبيق».'
+      : app === 'ios' ? 'التطبيق ممنوع من الموقع. افتح الإعدادات ← طيف ← الموقع ← «أثناء استخدام التطبيق».'
       : 'المتصفح ممنوع من الموقع. اضغط على 🔒 جنب الرابط فوق، واسمح بالموقع، وجرّب مرة ثانية.';
     fix = 'app';
   } else if (err && err.code === 3) note = 'الموقع اتأخر. جرّب جنب شباك أو شغّل الواي فاي، واضغط «استخدم موقعي الحقيقي».';
@@ -249,7 +249,7 @@ function bizHtml(p) {
   if (!p.biz) return '';
   const b = p.biz, acts = [];
   if (b.phone) acts.push(`<a href="tel:${esc(b.phone)}">${ICON_PHONE}اتصل</a>`);
-  if (b.whatsapp) acts.push(`<a class="wa" href="https://wa.me/${esc(b.whatsapp)}?text=${encodeURIComponent('شفت عرضكم على هون: ' + p.text.slice(0, 60))}" target="_blank" rel="noopener">${ICON_WA}واتساب</a>`);
+  if (b.whatsapp) acts.push(`<a class="wa" href="https://wa.me/${esc(b.whatsapp)}?text=${encodeURIComponent('شفت عرضكم على طيف: ' + p.text.slice(0, 60))}" target="_blank" rel="noopener">${ICON_WA}واتساب</a>`);
   if (p.at) acts.push(`<a href="https://www.google.com/maps/dir/?api=1&destination=${p.at.lat},${p.at.lng}" target="_blank" rel="noopener">${ICON_GO}الاتجاهات</a>`);
   return `<div class="biz-line"><span class="check">✓</span>${esc(b.name)}</div>` + (acts.length ? `<div class="biz-actions">${acts.join('')}</div>` : '');
 }
@@ -258,7 +258,7 @@ function officialHtml(p) {
   return `
   <article class="card official" data-id="${p.id}" style="--c:var(--accent)">
     <div class="card-head">
-      <span class="official-badge">${MEGAPHONE}هون</span><span class="pin-tag">رسمي</span>
+      <span class="official-badge">${MEGAPHONE}طيف</span><span class="pin-tag">رسمي</span>
       ${p.distText ? `<span class="dot">•</span><span>${esc(p.distText)}</span>` : ''}<span class="dot">•</span><span>${ago(p.ago)}</span>
     </div>
     <p class="card-text">${esc(p.text)}</p>
@@ -316,7 +316,6 @@ function cardHtml(p, { inThread = false } = {}) {
   </article>`;
 }
 
-const EMPTY_ART = `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke-dasharray="4 6"/><circle cx="60" cy="60" r="30" stroke-dasharray="3 5"/><path d="M60 72s-12-9.6-12-19a12 12 0 0 1 24 0c0 9.4-12 19-12 19Z" fill="var(--accent)" stroke="none"/><circle cx="60" cy="53" r="4" fill="var(--card)" stroke="none"/></svg>`;
 
 async function loadFeed({ silent = false } = {}) {
   if (!state.loc || state.loading) return;
@@ -355,14 +354,14 @@ function saveFeedCache() {
 function renderPulse(n) {
   const bar = $('#pulseBar');
   if (!n) { bar.hidden = true; return; }
-  bar.innerHTML = `<span class="beat"></span><span><b>${ar(n)} ${n <= 10 ? 'أشخاص' : 'شخص'}</b> فاتحين هون حواليك هلأ</span>`;
+  bar.innerHTML = `<span class="beat"></span><span><b>${ar(n)} ${n <= 10 ? 'أشخاص' : 'شخص'}</b> فاتحين طيف حواليك هلأ</span>`;
   bar.hidden = false;
 }
 function renderFeed(d) {
   if (!state.posts.length) {
     const cat = state.cat === 'locked' ? 'مقفولة ' : state.cat ? `«${state.me.categories[state.cat]}» ` : '';
     const hint = d.widerCount ? `في ${ar(d.widerCount)} رسالة أبعد شوي، كبّر النطاق لتشوفها.` : 'كن أول واحد بيكتب هون، واللي بيمرق من جنبك بيشوفها.';
-    $('#feed').innerHTML = `<div class="empty"><div class="art">${EMPTY_ART}</div><h3>ما في رسائل ${cat}حواليك هلأ</h3><p>${hint}</p><button class="primary small" data-act="compose">ازرع أول رسالة</button></div>`;
+    $('#feed').innerHTML = `<div class="empty"><img class="ghost-art" src="/ghost/sleep.svg" alt="" width="110" height="136"><h3>ما في رسائل ${cat}حواليك هلأ</h3><p>${hint}</p><button class="primary small" data-act="compose">ازرع أول رسالة</button></div>`;
     return;
   }
   $('#feed').innerHTML = state.posts.map((p) => cardHtml(p)).join('');
@@ -627,7 +626,7 @@ function openRadar() {
   const posts = state.posts.filter((p) => !p.official && p.dist != null);
   const fmt = (m) => (m >= 1000 ? `${ar(+(m / 1000).toFixed(1))} كم` : `${ar(Math.round(m / 50) * 50)} م`);
   let g = `<defs><radialGradient id="sweepGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(${R})">
-      <stop offset="0" stop-color="#fca311" stop-opacity=".0"/><stop offset="1" stop-color="#fca311" stop-opacity=".22"/></radialGradient></defs>
+      <stop offset="0" stop-color="#ffcf3d" stop-opacity=".0"/><stop offset="1" stop-color="#ffcf3d" stop-opacity=".22"/></radialGradient></defs>
     <circle class="bg" r="${R + 14}"/>
     <path class="sweep" d="M0 0 L0 ${-R} A${R} ${R} 0 0 1 ${R * Math.sin(Math.PI / 5)} ${-R * Math.cos(Math.PI / 5)} Z"/>`;
   for (const f of [1 / 3, 2 / 3, 1]) g += `<circle class="ring" r="${R * f}"/><text class="lbl" x="4" y="${-R * f + 12}">${fmt(km * 1000 * f)}</text>`;
@@ -637,14 +636,14 @@ function openRadar() {
     const rr = Math.min(1, Math.max(0.06, p.dist / (km * 1000))) * R;
     const deg = p.dir == null ? (hashJitter(p.id) + 0.5) * 360 : p.dir * 45 + hashJitter(p.id) * 36;
     const x = rr * Math.sin(deg * Math.PI / 180), y = -rr * Math.cos(deg * Math.PI / 180);
-    const color = p.sealed ? '#fca311' : CAT_HEX[p.cat] || CAT_HEX.chat;
+    const color = p.sealed ? '#ffcf3d' : CAT_HEX[p.cat] || CAT_HEX.chat;
     g += `<g class="blip" data-blip="${p.id}" tabindex="0" role="button" aria-label="${esc(p.sealed ? 'رسالة مقفولة' : p.text.slice(0, 40))}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
       <circle r="${p.sealed ? 8 : 6.5}" fill="${color}"/>${p.sealed ? '<text text-anchor="middle" y="3.5">🔒</text>' : ''}</g>`;
   }
   g += `<circle class="me-pulse" r="7"/><circle class="me" r="5.5"/>`;
   $('#radar').innerHTML = g;
   $('#radarNote').textContent = posts.length ? `${ar(posts.length)} ${posts.length <= 10 ? 'رسائل' : 'رسالة'} حواليك، والشمال لفوق. اضغط على أي نقطة لتشوفها.` : 'ما في رسائل حواليك هلأ. كبّر النطاق أو ازرع أول رسالة.';
-  $('#radarLegend').innerHTML = Object.entries(state.me.categories).map(([k, v]) => `<span style="--c:${CAT_HEX[k]}"><i></i>${v}</span>`).join('') + '<span style="--c:#fca311"><i></i>مقفولة</span>';
+  $('#radarLegend').innerHTML = Object.entries(state.me.categories).map(([k, v]) => `<span style="--c:${CAT_HEX[k]}"><i></i>${v}</span>`).join('') + '<span style="--c:#ffcf3d"><i></i>مقفولة</span>';
   showSheet('#radarSheet');
 }
 $('#radarBtn').addEventListener('click', openRadar);
@@ -736,13 +735,13 @@ async function makeCard(p) {
   const x = c.getContext('2d');
   x.direction = 'rtl';
   // background
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#14213d'); g.addColorStop(1, '#0b1428');
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1b1340'); g.addColorStop(1, '#120c2c');
   x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.strokeStyle = 'rgba(245,242,234,.06)'; x.lineWidth = 3;
+  x.strokeStyle = 'rgba(251,246,234,.06)'; x.lineWidth = 3;
   for (let r = 140; r < 1500; r += 140) { x.beginPath(); x.arc(W / 2, 1020, r, 0, Math.PI * 2); x.stroke(); }
   // logo
   try { const logo = await loadImg('/wordmark-light.svg'); x.drawImage(logo, W / 2 - 170, 150, 340, 174); } catch {}
-  x.fillStyle = 'rgba(245,242,234,.7)'; x.font = `400 40px ${F}`; x.textAlign = 'center';
+  x.fillStyle = 'rgba(251,246,234,.7)'; x.font = `400 40px ${F}`; x.textAlign = 'center';
   x.fillText('المكان بيحكي', W / 2, 380);
   // card
   const cx = 90, cw = W - 180, cy = 500;
@@ -750,15 +749,15 @@ async function makeCard(p) {
   x.font = `600 62px ${F}`;
   const lines = p.sealed ? [] : wrapLines(x, p.text, cw - 140, 9);
   const ch = p.sealed ? 640 : Math.max(520, 300 + lines.length * 92);
-  x.fillStyle = '#f5f2ea'; roundRect(x, cx, cy, cw, ch, 48); x.fill();
-  x.fillStyle = p.sealed ? '#fca311' : color; roundRect(x, cx + cw - 14, cy + 40, 14, ch - 80, 7); x.fill();
+  x.fillStyle = '#fbf6ea'; roundRect(x, cx, cy, cw, ch, 48); x.fill();
+  x.fillStyle = p.sealed ? '#ffcf3d' : color; roundRect(x, cx + cw - 14, cy + 40, 14, ch - 80, 7); x.fill();
   // category pill
   const cat = p.sealed ? '🔒 رسالة مقفولة' : (state.me.categories[p.cat] || '');
   x.font = `600 38px ${F}`; x.textAlign = 'right';
   const pw = x.measureText(cat).width + 70;
-  x.fillStyle = p.sealed ? 'rgba(252,163,17,.18)' : color + '22'; roundRect(x, cx + cw - 70 - pw, cy + 60, pw, 74, 37); x.fill();
-  x.fillStyle = p.sealed ? '#b36b00' : color; x.fillText(cat, cx + cw - 105, cy + 111);
-  x.fillStyle = '#14213d';
+  x.fillStyle = p.sealed ? 'rgba(255,207,61,.18)' : color + '22'; roundRect(x, cx + cw - 70 - pw, cy + 60, pw, 74, 37); x.fill();
+  x.fillStyle = p.sealed ? '#8a6200' : color; x.fillText(cat, cx + cw - 105, cy + 111);
+  x.fillStyle = '#1b1340';
   if (p.sealed) {
     x.textAlign = 'center'; x.font = `400 150px ${F}`; x.fillText('🔒', W / 2, cy + 340);
     x.font = `600 56px ${F}`; x.fillText('في رسالة مقفولة هون…', W / 2, cy + 470);
@@ -768,19 +767,19 @@ async function makeCard(p) {
     lines.forEach((l, i) => x.fillText(l, cx + cw - 70, cy + 250 + i * 92));
   }
   // where / when
-  x.textAlign = 'center'; x.fillStyle = 'rgba(245,242,234,.85)'; x.font = `400 40px ${F}`;
+  x.textAlign = 'center'; x.fillStyle = 'rgba(251,246,234,.85)'; x.font = `400 40px ${F}`;
   const where = state.loc?.spot ? `📍 ${state.loc.name}` : '📍 مزروعة بمكانها';
   x.fillText(`${where}  ·  ⏳ بتختفي بعد ${leftText(p.left)}`, W / 2, cy + ch + 110);
   // call to action
-  x.font = `600 54px ${F}`; x.fillStyle = '#f5f2ea';
+  x.font = `600 54px ${F}`; x.fillStyle = '#fbf6ea';
   x.fillText('شو بيحكوا حواليك إنت؟', W / 2, H - 330);
   const bw = 560, bx = W / 2 - bw / 2, by = H - 270;
-  x.fillStyle = '#fca311'; roundRect(x, bx, by, bw, 120, 60); x.fill();
-  x.fillStyle = '#3d2600'; x.font = `700 52px ${F}`; x.fillText('حمّل هون', W / 2, by + 78);
-  x.direction = 'ltr'; x.fillStyle = 'rgba(245,242,234,.6)'; x.font = `400 36px ${F}`; x.fillText('talk.alshaheed.ps', W / 2, H - 70);
+  x.fillStyle = '#ffcf3d'; roundRect(x, bx, by, bw, 120, 60); x.fill();
+  x.fillStyle = '#1b1340'; x.font = `700 52px ${F}`; x.fillText('حمّل طيف', W / 2, by + 78);
+  x.direction = 'ltr'; x.fillStyle = 'rgba(251,246,234,.6)'; x.font = `400 36px ${F}`; x.fillText('talk.alshaheed.ps', W / 2, H - 70);
   return c;
 }
-const SHARE_TEXT = 'شو بيحكوا حواليك؟ حمّل «هون» 📍 https://talk.alshaheed.ps';
+const SHARE_TEXT = 'شو بيحكوا حواليك؟ حمّل «طيف» 📍 https://talk.alshaheed.ps';
 let shareFile = null, shareData = '';
 let shareLinkUrl = '';
 async function openShare(post) {
@@ -788,7 +787,7 @@ async function openShare(post) {
   $('#shareLink').hidden = true; shareLinkUrl = '';
   api(`/api/posts/${post.id}/link`).then((d) => {
     shareLinkUrl = d.url;
-    const intro = post.locked ? 'في رسالة مقفولة على «هون» 🔒' : post.cat === 'ask' ? 'حدا بيعرف؟ 👇' : 'شوف هالرسالة على «هون» 📍';
+    const intro = post.locked ? 'في رسالة مقفولة على «طيف» 🔒' : post.cat === 'ask' ? 'حدا بيعرف؟ 👇' : 'شوف هالرسالة على «طيف» 📍';
     $('#shareWa').href = `https://wa.me/?text=${encodeURIComponent(`${intro}\n${d.url}`)}`;
     if (!window.HonNative) $('#shareWa').target = '_blank';
     $('#shareLink').hidden = false;
@@ -836,7 +835,7 @@ $('#openSaved').addEventListener('click', async () => {
     const q = state.loc ? `?lat=${state.loc.lat}&lng=${state.loc.lng}` : '';
     state.saved = (await api(`/api/saved${q}`)).posts;
     $('#savedList').innerHTML = state.saved.length ? state.saved.map((p) => cardHtml(p)).join('')
-      : '<div class="empty small"><h3>ما في محفوظات</h3><p>من قائمة ⋮ بأي رسالة اختار «احفظ الرسالة»، وبتلاقيها هون لحد ما تختفي.</p></div>';
+      : '<div class="empty small"><img class="ghost-art sm" src="/ghost/open.svg" alt="" width="80" height="99"><h3>ما في محفوظات</h3><p>من قائمة ⋮ بأي رسالة اختار «احفظ الرسالة»، وبتلاقيها هون لحد ما تختفي.</p></div>';
   } catch (e) { $('#savedList').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 });
 
@@ -879,19 +878,19 @@ async function makeCodeImage(code) {
   await document.fonts.load(`600 52px ${F}`).catch(() => {});
   const W = 1080, H = 1560, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'); x.direction = 'rtl'; x.textAlign = 'center';
-  x.fillStyle = '#14213d'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#1b1340'; x.fillRect(0, 0, W, H);
   try { const logo = await loadImg('/wordmark-light.svg'); x.drawImage(logo, W / 2 - 140, 90, 280, 144); } catch {}
-  x.fillStyle = '#f5f2ea'; x.font = `600 54px ${F}`; x.fillText('🔑 رمز حسابي بهون', W / 2, 330);
+  x.fillStyle = '#fbf6ea'; x.font = `600 54px ${F}`; x.fillText('🔑 رمز حسابي بطيف', W / 2, 330);
   // QR on a white card
   const box = 640, bx = (W - box) / 2, by = 390;
   x.fillStyle = '#ffffff'; roundRect(x, bx, by, box, box, 40); x.fill();
   const n = q.getModuleCount(), quiet = 44, cell = Math.floor((box - quiet * 2) / n), off = bx + (box - cell * n) / 2, offY = by + (box - cell * n) / 2;
-  x.fillStyle = '#14213d';
+  x.fillStyle = '#1b1340';
   for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) x.fillRect(off + col * cell, offY + r * cell, cell, cell);
   // the code in letters too
-  x.direction = 'ltr'; x.fillStyle = '#fca311'; x.font = `700 76px ${MONO}`; x.fillText(code, W / 2, by + box + 120);
-  x.direction = 'rtl'; x.fillStyle = 'rgba(245,242,234,.88)'; x.font = `400 36px ${F}`;
-  ['على الجوال الجديد: وجّه كاميرا الجوال على الباركود،', 'أو افتح هون ← «عندي رمز» ← اختار هالصورة'].forEach((l, i) => x.fillText(l, W / 2, by + box + 220 + i * 56));
+  x.direction = 'ltr'; x.fillStyle = '#ffcf3d'; x.font = `700 76px ${MONO}`; x.fillText(code, W / 2, by + box + 120);
+  x.direction = 'rtl'; x.fillStyle = 'rgba(251,246,234,.88)'; x.font = `400 36px ${F}`;
+  ['على الجوال الجديد: وجّه كاميرا الجوال على الباركود،', 'أو افتح طيف ← «عندي رمز» ← اختار هالصورة'].forEach((l, i) => x.fillText(l, W / 2, by + box + 220 + i * 56));
   const wy = H - 170; x.fillStyle = 'rgba(226,83,29,.18)'; roundRect(x, 110, wy, W - 220, 92, 46); x.fill();
   x.fillStyle = '#ff9a73'; x.font = `600 34px ${F}`; x.fillText('⚠️ لا تنشرها لحدا: اللي معه الصورة بيدخل على حسابك', W / 2, wy + 58);
   return c;
@@ -1066,7 +1065,7 @@ async function start() {
     store.set('ftt.me', state.me);
   } catch {
     if (!cachedMe) {
-      $('#feed').innerHTML = '<div class="empty"><h3>ما في اتصال</h3><p>تأكد من الإنترنت وافتح التطبيق مرة ثانية.</p><button class="ghost" id="reloadBtn">إعادة المحاولة</button></div>';
+      $('#feed').innerHTML = '<div class="empty"><img class="ghost-art" src="/ghost/wow.svg" alt="" width="110" height="136"><h3>ما في اتصال</h3><p>تأكد من الإنترنت وافتح التطبيق مرة ثانية.</p><button class="ghost" id="reloadBtn">إعادة المحاولة</button></div>';
       $('#reloadBtn').addEventListener('click', () => location.reload());
       return;
     }

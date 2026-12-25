@@ -1,5 +1,5 @@
-/* لوحة هون — the owner's control panel. Builds on the variables in app.css. */
-.adm-body { --side: 250px; --navy: #14213d; background: var(--bg); }
+/* لوحة طيف — the owner's control panel. Builds on the variables in app.css. */
+.adm-body { --side: 250px; --navy: #1b1340; background: var(--bg); }
 .adm-body input, .adm-body select, .adm-body textarea {
   width: 100%; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); outline: 0; font: inherit; color: inherit;
 }

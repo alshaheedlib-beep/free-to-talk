@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside the Android emulator on GitHub: installs the app, puts the phone at the
-# Polytechnic, opens هون and takes screenshots that get attached to the release.
+# Polytechnic, opens طيف and takes screenshots that get attached to the release.
 set -x
 mkdir -p shots
 adb install -r hon.apk

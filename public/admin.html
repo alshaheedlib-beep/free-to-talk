@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1b1340">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="لوحة هون">
-<title>لوحة هون</title>
+<meta name="apple-mobile-web-app-title" content="لوحة طيف">
+<title>لوحة طيف</title>
 <link rel="manifest" href="/admin.webmanifest">
 <link rel="icon" href="/admin-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/admin-icon-192.png">
@@ -19,7 +19,7 @@
 
 <section id="login" class="login" hidden>
   <img src="/admin-icon.svg" alt="" width="76" height="76">
-  <h1>لوحة هون</h1>
+  <h1>لوحة طيف</h1>
   <p class="muted">لوحة التحكم الخاصة بصاحب التطبيق</p>
   <form id="loginForm">
     <input type="text" id="modName" placeholder="اسم المشرف" autocomplete="username" hidden>
@@ -32,7 +32,7 @@
 
 <div id="panel" class="shell" hidden>
   <aside class="side">
-    <div class="brand"><img src="/admin-icon.svg" alt="" width="40" height="40"><div><b>لوحة هون</b><span>التحكم الكامل</span></div></div>
+    <div class="brand"><img src="/admin-icon.svg" alt="" width="40" height="40"><div><b>لوحة طيف</b><span>التحكم الكامل</span></div></div>
     <nav class="nav" id="nav">
       <a href="#overview" data-go="overview" data-owner><i>📊</i><span>الرئيسية</span></a>
       <a href="#reports" data-go="reports"><i>🚩</i><span>البلاغات</span><b class="badge" data-badge="reports"></b></a>
@@ -92,7 +92,7 @@
         <input type="search" name="q" placeholder="دوّر بنص الرسائل…">
         <select name="status">
           <option value="all">كل الحالات</option><option value="live">ظاهرة هلأ</option><option value="hidden">مخفية</option>
-          <option value="removed">محذوفة</option><option value="official">إعلانات هون</option>
+          <option value="removed">محذوفة</option><option value="official">إعلانات طيف</option>
         </select>
         <select name="cat">
           <option value="">كل الأنواع</option><option value="ask">سؤال</option><option value="alert">تنبيه</option>
@@ -122,7 +122,7 @@
           <input type="hidden" name="id">
           <label class="code-field">الرمز السري لصاحب المحل
             <input name="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" dir="ltr">
-            <small>صاحب المحل بيفتح هون ← حسابي ← رمزك السري، وبيقرالك ياه.</small></label>
+            <small>صاحب المحل بيفتح طيف ← حسابي ← رمزك السري، وبيقرالك ياه.</small></label>
           <label>اسم المحل<input name="name" required maxlength="60"></label>
           <label>رقم الاتصال<input name="phone" inputmode="tel" dir="ltr" placeholder="0599…"></label>
           <label>رقم واتساب (مع ٩٧٠)<input name="whatsapp" inputmode="tel" dir="ltr" placeholder="970599…"></label>
@@ -204,7 +204,7 @@
           <h3>📲 جوالي للتنبيهات</h3>
           <p class="muted" id="phoneState"></p>
           <form id="phoneForm" class="inline-form">
-            <input name="code" placeholder="رمزك السري من تطبيق هون" dir="ltr" autocomplete="off">
+            <input name="code" placeholder="رمزك السري من تطبيق طيف" dir="ltr" autocomplete="off">
             <button class="primary small" type="submit">اربط</button>
           </form>
           <button class="ghost small" id="unlinkPhone" type="button" hidden>افصل جوالي</button>

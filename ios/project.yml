@@ -21,7 +21,7 @@ targets:
     info:
       path: Hon/Info.plist
       properties:
-        CFBundleDisplayName: هون
+        CFBundleDisplayName: طيف
         CFBundleDevelopmentRegion: ar
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -32,7 +32,7 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBg
           UIImageName: LaunchLogo
-        NSLocationWhenInUseUsageDescription: "هون بيعرضلك الرسائل اللي حواليك، وبيزرع رسالتك بمكانك. ما بنحفظ موقعك الدقيق."
+        NSLocationWhenInUseUsageDescription: "طيف بيعرضلك الرسائل اللي حواليك، وبيزرع رسالتك بمكانك. ما بنحفظ موقعك الدقيق."
         NSCameraUsageDescription: "لتصوير صورة وترفقها برسالتك."
         NSPhotoLibraryUsageDescription: "لتختار صورة من الاستوديو وترفقها برسالتك."
         NSPhotoLibraryAddUsageDescription: "لتحفظ صورة رمز حسابك (الباركود) بالصور."

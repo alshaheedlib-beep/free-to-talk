@@ -3,14 +3,14 @@ import WebKit
 import CoreLocation
 import CryptoKit
 
-/// "هون" for iPhone: a thin shell around https://talk.alshaheed.ps.
+/// "طيف" for iPhone: a thin shell around https://talk.alshaheed.ps.
 /// Everything comes from the server, so every update reaches installed apps right away.
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, CLLocationManagerDelegate, WKScriptMessageHandler {
 
     private static let appURL = URL(string: "https://talk.alshaheed.ps/")!
     private static let appHost = "talk.alshaheed.ps"
-    private static let navy = UIColor(red: 0x14/255, green: 0x21/255, blue: 0x3d/255, alpha: 1)
-    private static let paper = UIColor(red: 0xf5/255, green: 0xf2/255, blue: 0xea/255, alpha: 1)
+    private static let navy = UIColor(red: 0x1b/255, green: 0x13/255, blue: 0x40/255, alpha: 1)
+    private static let paper = UIColor(red: 0xfb/255, green: 0xf6/255, blue: 0xea/255, alpha: 1)
 
     private var web: WKWebView!
     private var splashView: UIView?
@@ -41,7 +41,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // The page's navigator.geolocation is answered by the app itself, so iPhone asks for location
-        // once (for "هون"), not a second time for the website.
+        // once (for "طيف"), not a second time for the website.
         let geo = """
         (function () {
           var waiting = {}, seq = 0;
@@ -90,7 +90,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
         let spin = UIActivityIndicatorView(style: .medium)
-        spin.color = UIColor(red: 0xfc/255, green: 0xa3/255, blue: 0x11/255, alpha: 1)
+        spin.color = UIColor(red: 0xff/255, green: 0xcf/255, blue: 0x3d/255, alpha: 1)
         spin.startAnimating()
         spin.translatesAutoresizingMaskIntoConstraints = false
         splash.addSubview(logo); splash.addSubview(spin); view.addSubview(splash)
@@ -152,7 +152,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     @objc private func savedToPhotos(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
-        let msg = error == nil ? "✅ انحفظت بالصور" : "ما قدرنا نحفظها. اسمح لهون بالصور من الإعدادات"
+        let msg = error == nil ? "✅ انحفظت بالصور" : "ما قدرنا نحفظها. اسمح لتطبيق طيف بالصور من الإعدادات"
         web.evaluateJavaScript("window.honToast && window.honToast('\(msg)')", completionHandler: nil)
     }
 
@@ -195,10 +195,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func showOffline() {
         let html = """
         <!doctype html><html dir='rtl'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f5f2ea;color:#14213d;font-family:-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box'>
+        <body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f5f2ea;color:#1b1340;font-family:-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box'>
         <div style='font-size:56px'>📍</div><h2 style='margin:12px 0 6px'>ما في اتصال</h2>
         <p style='color:#6b7489;margin:0 0 22px'>تأكد من الإنترنت وجرّب مرة ثانية</p>
-        <a href='\(Self.appURL.absoluteString)' style='border-radius:14px;padding:14px 30px;background:#fca311;color:#3d2600;font-size:17px;font-weight:bold;text-decoration:none'>إعادة المحاولة</a></body></html>
+        <a href='\(Self.appURL.absoluteString)' style='border-radius:14px;padding:14px 30px;background:#ffcf3d;color:#3d2600;font-size:17px;font-weight:bold;text-decoration:none'>إعادة المحاولة</a></body></html>
         """
         web.loadHTMLString(html, baseURL: nil)
     }

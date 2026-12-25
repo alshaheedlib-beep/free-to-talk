@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>هون — المكان بيحكي</title>
+<title>طيف — المكان بيحكي</title>
 <meta name="description" content="شو صاير حواليك الآن؟ رسائل مجهولة بتنزرع بمكانها وبتختفي لحالها.">
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#1b1340">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="هون">
-<meta property="og:title" content="هون — المكان بيحكي">
+<meta property="og:site_name" content="طيف">
+<meta property="og:title" content="طيف — المكان بيحكي">
 <meta property="og:description" content="شو صاير حواليك هلأ؟ رسائل مجهولة بتنزرع بمكانها وبتختفي لحالها.">
 <meta property="og:image" content="https://talk.alshaheed.ps/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -16,7 +16,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="هون">
+<meta name="apple-mobile-web-app-title" content="طيف">
 <link rel="preload" href="/fonts/readex-pro.woff2" as="font" type="font/woff2" crossorigin>
 <style>html,body{background:#f5f2ea;margin:0}@media (prefers-color-scheme:dark){html,body{background:#0d1426}}</style>
 <link rel="stylesheet" href="/app.css">
@@ -26,7 +26,7 @@
 
   <header class="top">
     <div class="brand">
-      <h1 class="wordmark"><span class="sr">هون</span></h1>
+      <h1 class="wordmark"><span class="sr">طيف</span></h1>
       <p class="tag">المكان بيحكي</p>
     </div>
     <button class="icon-btn" id="meBtn" aria-label="حسابي">
@@ -237,7 +237,7 @@
 <section class="sheet" id="termsSheet" hidden aria-label="شروط الاستخدام">
   <div class="grab"></div>
   <div class="sheet-head"><h2>قبل ما تكمّل 🤝</h2></div>
-  <p class="muted">هون مجهول عشان تحكي براحتك، مش عشان تأذي حدا. <b>ما في تسامح مع الإساءة:</b> المحتوى المسيء بينحذف، والجهاز اللي نشره بينوقف.</p>
+  <p class="muted">طيف مجهول عشان تحكي براحتك، مش عشان تأذي حدا. <b>ما في تسامح مع الإساءة:</b> المحتوى المسيء بينحذف، والجهاز اللي نشره بينوقف.</p>
   <ul class="rules">
     <li>🚫 لا شتائم ولا تحرّش ولا تهديد</li>
     <li>🙈 لا أسماء ولا أرقام ولا صور لناس بدون إذنهم</li>
@@ -263,8 +263,9 @@
 <section class="sheet" id="welcomeSheet" hidden aria-label="أهلاً فيك">
   <div class="grab"></div>
   <div class="welcome">
-    <div class="w-mark" role="img" aria-label="هون"></div>
-    <h2>أهلاً فيك بهون 👋</h2>
+    <img class="ghost-art wave" src="/ghost/happy.svg" alt="" width="96" height="119">
+    <div class="w-mark" role="img" aria-label="طيف"></div>
+    <h2>أهلاً فيك بطيف 👋</h2>
     <p class="muted">هون ما في أسماء ولا أرقام جوالات، إنت مجهول. وهاد <b>رمزك السري</b> اللي بيعرّف إنك إنت:</p>
     <div class="code-box big"><span id="welcomeCode" dir="ltr">••••-••••-••••</span><button class="copy-btn" data-copy="#welcomeCode">نسخ</button></div>
     <button class="ghost qr-save" data-save-qr>📥 احفظه كصورة فيها باركود</button>
@@ -287,7 +288,7 @@
     <span><b>اختار صورة الباركود</b><small>الصورة اللي حفظتها من «احفظه كصورة»</small></span>
   </button>
   <input type="file" id="qrFile" accept="image/*" hidden>
-  <p class="hint" id="restoreHint">📷 أو افتح كاميرا الجوال العادية ووجّهها على الباركود، وبيفتحلك هون لحاله.</p>
+  <p class="hint" id="restoreHint">📷 أو افتح كاميرا الجوال العادية ووجّهها على الباركود، وبيفتحلك طيف لحاله.</p>
   <div class="or"><span>أو اكتبه</span></div>
   <input id="restoreInput" class="code-input" placeholder="XXXX-XXXX-XXXX" maxlength="14" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" dir="ltr" inputmode="text">
   <p class="form-error" id="restoreErr" hidden></p>
@@ -298,8 +299,8 @@
   <button class="ob-skip" id="obSkip">تخطّي</button>
   <div class="ob-track" id="obTrack">
     <section class="ob-slide">
-      <div class="ob-art"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="ring"/><circle cx="60" cy="60" r="38" class="ring"/><path d="M60 82s-15-12-15-24a15 15 0 0 1 30 0c0 12-15 24-15 24Z" class="pin"/><circle cx="60" cy="58" r="5.5" class="dotc"/></svg></div>
-      <h2>المكان بيحكي</h2>
+      <div class="ob-art ghosty"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="ring"/><circle cx="60" cy="60" r="38" class="ring"/></svg><img src="/ghost/yellow.svg" alt=""></div>
+      <h2>أهلاً، أنا طيف 👋</h2>
       <p>شو صاير حواليك هلأ؟ رسائل من الناس اللي حواليك، مزروعة بمكانها: سؤال، تنبيه، غرض ضايع، أو عرض قريب.</p>
     </section>
     <section class="ob-slide">

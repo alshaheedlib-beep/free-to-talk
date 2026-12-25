@@ -1,4 +1,4 @@
-# Builds the هون iPhone app for the simulator (no Apple account needed), tries it on an
+# Builds the طيف iPhone app for the simulator (no Apple account needed), tries it on an
 # iPhone simulator and attaches the app + screenshots to a GitHub release.
 # The zip can be uploaded to appetize.io to try the app from any browser.
 name: iOS Simulator
@@ -41,7 +41,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-sim-v${{ github.run_number }}
-          name: هون آيفون (محاكي) — نسخة ${{ github.run_number }}
+          name: طيف آيفون (محاكي) — نسخة ${{ github.run_number }}
           body: |
             نسخة الآيفون للمحاكي. ارفع hon-ios-simulator.zip على appetize.io لتجرّبها من المتصفح.
             للتجربة على آيفون حقيقي بنحتاج حساب Apple Developer و TestFlight.

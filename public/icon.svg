@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#14213d"/>
-<g transform="translate(256 258) scale(3.3) translate(-276 -97)"><g fill="none" stroke="#f5f2ea" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
-<path d="M288 142 C268 122 258 110 258 92 A30 30 0 1 1 318 92 C318 110 308 122 288 142 Z"/><path d="M288 142 H234"/></g>
-<circle cx="288" cy="92" r="11" fill="#fca311"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#ffcf3d"/><g transform="translate(6 -6) rotate(-6 256 270)"><path d="M110 250 C110 150 176 84 256 84 C336 84 402 150 402 250 V392 Q402 456 353.5 452 Q305 456 305 392 Q305 456 256.5 452 Q208 456 208 392 Q208 456 159.0 452 Q110 456 110 392 Z" fill="#1b1340"/><ellipse cx="204" cy="232" rx="33" ry="41" fill="#ffffff"/><circle cx="197" cy="245" r="17" fill="#1b1340"/><circle cx="191" cy="238" r="5" fill="#ffffff"/><ellipse cx="308" cy="232" rx="33" ry="41" fill="#ffffff"/><circle cx="301" cy="245" r="17" fill="#1b1340"/><circle cx="295" cy="238" r="5" fill="#ffffff"/></g></svg>

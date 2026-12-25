@@ -1,6 +1,6 @@
 // Keeps the app shell available offline; messages always come fresh from the network.
-const CACHE = 'hon-v7';
-const SHELL = ['/?app=1', '/app.css', '/app.js', '/icon.svg', '/wordmark.svg', '/fonts/readex-pro.woff2', '/manifest.webmanifest'];
+const CACHE = 'tayf-v1';
+const SHELL = ['/?app=1', '/app.css', '/app.js', '/icon.svg', '/wordmark.svg', '/ghost/sleep.svg', '/fonts/readex-pro.woff2', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
