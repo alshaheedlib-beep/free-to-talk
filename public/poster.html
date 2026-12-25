@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>بوستر هون للطباعة</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/readex-pro.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/poster.css">
+<script src="/poster.js" type="module"></script>
+</head>
+<body>
+<div class="controls">
+  <b>🖨️ بوستر هون</b>
+  <label>وين رح تعلقه؟
+    <select id="place">
+      <option value="poster">عام</option>
+      <option value="poster-caf">الكافتيريا</option>
+      <option value="poster-lib">المكتبة</option>
+      <option value="poster-gate">باب الجامعة</option>
+      <option value="poster-hall">الممرات والقاعات</option>
+      <option value="poster-dorm">السكنات</option>
+      <option value="poster-shop">محلات حوالين الجامعة</option>
+    </select></label>
+  <label>اللون
+    <select id="theme"><option value="dark">كحلي</option><option value="light">فاتح (حبر أقل)</option></select></label>
+  <label>الشكل
+    <select id="kind"><option value="poster">بوستر A4</option><option value="cards">٨ ملصقات بورقة A4</option></select></label>
+  <button id="print">اطبع / احفظ PDF</button>
+  <small>كل مكان إله باركود خاص، وبلوحة التحكم بتعرف قديش ناس إجت من كل بوستر.</small>
+</div>
+
+<section class="sheet poster" id="poster">
+  <div class="p-rings"><i></i><i></i><i></i></div>
+  <header><img class="wm" src="/wordmark-light.svg" alt="هون"><span>المكان بيحكي</span></header>
+  <h1>شو صاير<br><em>حواليك</em> هلأ؟</h1>
+  <p class="p-lead">رسائل مجهولة بتنزرع بمكانها<br>وبتختفي لحالها</p>
+  <ul class="p-cats">
+    <li><i style="--c:#2f6fdb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6"/><circle cx="12" cy="17" r=".6" fill="#fff"/></svg></i>اسأل</li>
+    <li><i style="--c:#e2531d"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="#fff"/></svg></i>نبّه</li>
+    <li><i style="--c:#8e44ad"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></i>لاقي غرضك</li>
+    <li><i style="--c:#1e9e63"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3" fill="#fff"/></svg></i>عروض قريبة</li>
+  </ul>
+  <div class="p-qr">
+    <div class="qr" data-qr></div>
+    <div class="p-qr-text"><b>امسح وجرّب</b><span>بدون اسم ولا رقم<br>ولا حتى تسجيل</span><code dir="ltr">talk.alshaheed.ps</code></div>
+  </div>
+  <footer>جامعة بوليتكنك فلسطين · الخليل</footer>
+</section>
+
+<section class="sheet cards" id="cards" hidden>
+  <div class="card-grid"></div>
+</section>
+<template id="cardTpl">
+  <div class="mini">
+    <img class="wm" src="/wordmark-light.svg" alt="هون">
+    <p>شو صاير <em>حواليك</em> هلأ؟</p>
+    <div class="qr" data-qr></div>
+    <span>امسح وجرّب · بدون اسم</span>
+  </div>
+</template>
+</body>
+</html>

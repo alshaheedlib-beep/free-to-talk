@@ -215,3 +215,6 @@ input.switch:checked::after { inset-inline-start: 23px; }
 .file-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .file-pick .file-btn { border: 1px dashed var(--line); background: var(--bg); }
 .bottom .badge { top: -2px; margin-inline-start: 10px; }
+@media (min-width: 900px) { .chart-card.wide2 { grid-column: 1 / -1; } }
+.h-link { float: left; font-size: .8rem; font-weight: 500; color: var(--c-ask); text-decoration: none; }
+.table-wrap.flat { box-shadow: none; border: 1px solid var(--line); }

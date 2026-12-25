@@ -21,6 +21,23 @@ const TERMS_VERSION = 1;        // bump when the terms change → everyone is as
 const TRUSTED_AGE = 3 * DAY, TRUSTED_KARMA = 3;   // photos from accounts newer/lower than this wait for review
 const BACKUP_DIR = path.join(DATA_DIR, '..', 'backups'), KEEP_BACKUPS = 14;
 const FIREBASE_KEY_PATH = path.join(DATA_DIR, '..', 'firebase-key.json');
+const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://talk.alshaheed.ps').replace(/\/$/, '');
+
+/* ---------- where people come from: ?ref=poster / share / web… (counts per day, nothing personal) ---------- */
+const cleanRef = (r) => String(r || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+const isBot = (req) => /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|curl|wget|python|headless/i.test(req.headers['user-agent'] || '');
+function refHit(ref, kind) {
+  run(`INSERT INTO ref_hits(day, ref, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, ref, kind) DO UPDATE SET n = n + 1`, dayKey(now()), cleanRef(ref) || 'direct', kind);
+}
+
+/* ---------- share links: /m/<id>-<signature> — only links made from the app work, so nobody can walk through all messages ---------- */
+function shareSecret() {
+  let k = getSettings().shareSecret;
+  if (!k) { k = crypto.randomBytes(24).toString('hex'); setSetting('shareSecret', k); }
+  return k;
+}
+const shareSig = (id) => crypto.createHmac('sha256', shareSecret()).update(`m:${id}`).digest('base64url').slice(0, 10);
+const shareUrl = (id) => `${PUBLIC_URL}/m/${id}-${shareSig(id)}`;
 
 /* ---------- recent errors, shown in the dashboard ---------- */
 const recentErrors = [];
@@ -145,7 +162,9 @@ function currentUser(req, res) {
   }
   if (!u) {
     const fresh = randomToken();
-    const r = run('INSERT INTO users(token_hash, created_at, last_seen) VALUES (?, ?, ?)', sha256(fresh), t, t);
+    const ref = cleanRef(parseCookies(req).ftt_ref) || (/HonApp/.test(req.headers['user-agent'] || '') ? 'app' : 'direct');
+    const r = run('INSERT INTO users(token_hash, created_at, last_seen, ref) VALUES (?, ?, ?, ?)', sha256(fresh), t, t, ref);
+    refHit(ref, 'signup');
     res.setHeader('Set-Cookie', cookie(COOKIE, fresh, { maxAge: 400 * 86400, secure: isHttps(req) }));
     u = get('SELECT * FROM users WHERE id = ?', Number(r.lastInsertRowid));
   } else if (t - u.last_seen > HOUR) run('UPDATE users SET last_seen = ? WHERE id = ?', t, u.id);
@@ -365,6 +384,8 @@ async function api(req, res, url, me) {
       const la = num(url.searchParams.get('lat')), ln = num(url.searchParams.get('lng'));
       return sendJson(res, 200, { post: postView(row, me, la, ln, tryUnlock(row, me, la, ln)) });
     }
+
+    if (method === 'GET' && action === '/link') return sendJson(res, 200, { url: shareUrl(id) });
 
     if (method === 'DELETE' && !action) {
       if (post.user_id !== me.id) return fail(res, 403, 'مش رسالتك');
@@ -727,6 +748,8 @@ async function adminApi(req, res, url) {
     return sendJson(res, 200, {
       days, posts: perDay('posts', 'created_at', 'AND official = 0'), replies: perDay('replies'), active,
       newUsers: perDay('users', 'created_at', "AND token_hash != 'system:hon'"), cats, hours, places, total,
+      refs: all(`SELECT ref, SUM(CASE WHEN kind = 'visit' THEN n ELSE 0 END) AS visits, SUM(CASE WHEN kind = 'android' THEN n ELSE 0 END) AS android,
+          SUM(CASE WHEN kind = 'signup' THEN n ELSE 0 END) AS signups FROM ref_hits WHERE day >= ? GROUP BY ref ORDER BY signups DESC, visits DESC LIMIT 20`, dayKey(t - 29 * DAY)),
     });
   }
 
@@ -884,6 +907,39 @@ function serveFile(req, res, file, cache) {
   fs.createReadStream(file).pipe(res);
   return true;
 }
+const htmlEsc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CAT_COLOR = { ask: '#2f6fdb', alert: '#e2531d', lost: '#8e44ad', offer: '#1e9e63', chat: '#7a8094' };
+function sharePage(req, res, id, sig) {
+  const post = sig === shareSig(id) && get(`SELECT * FROM posts WHERE id = ? AND status = 'live' AND expires_at > ?`, id, now());
+  if (!post) return notFound(req, res);
+  if (!isBot(req) && req.method === 'GET') refHit('share', 'visit');
+  const biz = post.biz_id ? bizView(post.biz_id) : null;
+  const spot = TEST_SPOTS.find((x) => distanceM(post.lat, post.lng, x.lat, x.lng) < 1500);
+  const where = post.official && !post.reach_km ? 'لكل المناطق' : spot ? `قريب من ${spot.name}` : 'بالخليل';
+  const hoursLeft = Math.max(1, Math.ceil((post.expires_at - now()) / HOUR));
+  const arN = (x) => String(x).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const left = hoursLeft >= 48 ? `باقي ${arN(Math.ceil(hoursLeft / 24))} يوم` : `باقي ${arN(hoursLeft)} ساعة`;
+  const text = post.locked ? '' : post.text;
+  let poll = [];
+  if (post.poll && !post.locked) { try { poll = JSON.parse(post.poll); } catch {} }
+  const replies = get(`SELECT COUNT(*) n FROM replies WHERE post_id = ? AND status = 'live'`, id).n;
+  const desc = post.locked ? 'رسالة مقفولة ما بتنقرأ إلا بمكانها. روح للمكان وافتحها بهون 🔒' : text.slice(0, 160);
+  const title = post.official ? 'هون الرسمي' : biz ? `${biz.name} على هون` : `${CATEGORIES[post.cat] || 'رسالة'} على هون`;
+  const img = !post.locked && post.image && post.image_state === 'ok' ? `/u/${post.image}` : '';
+  let tpl = ''; try { tpl = fs.readFileSync(path.join(PUBLIC_DIR, 'message.html'), 'utf8'); } catch { return notFound(req, res); }
+  const fill = {
+    TITLE: htmlEsc(title), DESC: htmlEsc(desc), URL: htmlEsc(shareUrl(id)), OG_IMAGE: `${PUBLIC_URL}/og.png`,
+    CAT: htmlEsc(post.official ? '📣 هون الرسمي' : CATEGORIES[post.cat] || ''), COLOR: post.official ? '#fca311' : CAT_COLOR[post.cat] || '#7a8094',
+    BIZ: biz ? `<p class="m-biz">🏪 <b>${htmlEsc(biz.name)}</b> ✓</p>` : '',
+    BODY: post.locked ? '<p class="m-locked">🔒 رسالة مقفولة. ما بتنقرأ إلا لما توصل لمكانها.</p>' : `<p class="m-text">${htmlEsc(text)}</p>`,
+    POLL: poll.length ? `<ul class="m-poll">${poll.map((o) => `<li>${htmlEsc(o)}</li>`).join('')}</ul><p class="m-sub">صوّت من تطبيق هون</p>` : '',
+    IMAGE: img ? `<img class="m-img" src="${img}" alt="">` : '',
+    WHERE: htmlEsc(where), LEFT: htmlEsc(left), REPLIES: replies ? `💬 ${arN(replies)} رد` : '',
+  };
+  const html = tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', ...SEC_HEADERS });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
 function notFound(req, res) {
   let html = ''; try { html = fs.readFileSync(path.join(PUBLIC_DIR, '404.html')); } catch {}
   res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...SEC_HEADERS });
@@ -907,6 +963,7 @@ const server = http.createServer(async (req, res) => {
     }
     // Short link for testers: always the newest Android build from GitHub.
     if (p === '/android' || p === '/android/') {
+      if (!isBot(req)) refHit(url.searchParams.get('ref'), 'android');
       res.writeHead(302, { Location: 'https://github.com/alshaheedlib-beep/free-to-talk/releases/latest/download/hon.apk', 'Cache-Control': 'no-store' });
       return res.end();
     }
@@ -931,13 +988,20 @@ const server = http.createServer(async (req, res) => {
       return fail(res, 404, 'الصورة اختفت');
     }
 
-    const PAGES = { '/privacy': 'privacy.html', '/terms': 'terms.html', '/delete-account': 'delete-account.html' };
+    let mm;
+    if ((mm = /^\/m\/(\d+)-([A-Za-z0-9_-]{10})$/.exec(p))) return sharePage(req, res, int(mm[1]), mm[2]);
+
+    const PAGES = { '/poster': 'poster.html', '/privacy': 'privacy.html', '/terms': 'terms.html', '/delete-account': 'delete-account.html' };
     if (PAGES[p] && serveFile(req, res, path.join(PUBLIC_DIR, PAGES[p]), 'no-cache')) return;
     if (p === '/admin' || p === '/admin/') return serveFile(req, res, path.join(PUBLIC_DIR, 'admin.html'), 'no-cache');
     if (p === '/sw.js') return serveFile(req, res, path.join(PUBLIC_DIR, 'sw.js'), 'no-cache');
     if (p === '/') {
       // first visit from a browser (or a link preview bot) gets the landing page; people already using هون get the app
-      const inApp = url.searchParams.has('app') || /HonApp/.test(req.headers['user-agent'] || '') || parseCookies(req)[COOKIE];
+      const ck = parseCookies(req), ref = cleanRef(url.searchParams.get('ref'));
+      const inApp = url.searchParams.has('app') || /HonApp/.test(req.headers['user-agent'] || '') || ck[COOKIE];
+      if (!inApp && !isBot(req) && req.method === 'GET') refHit(ref, 'visit');
+      // remember the source for a day, so the account made on the first request knows where it came from
+      if (ref && !ck[COOKIE]) res.setHeader('Set-Cookie', cookie('ftt_ref', ref, { maxAge: 86400, secure: isHttps(req) }));
       return serveFile(req, res, path.join(PUBLIC_DIR, inApp ? 'index.html' : 'landing.html'), 'no-cache');
     }
     if (p === '/index.html' || p === '/landing.html' || p === '/404.html') return notFound(req, res);

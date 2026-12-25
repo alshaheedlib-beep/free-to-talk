@@ -143,13 +143,18 @@
 <section class="sheet" id="shareSheet" hidden aria-label="شارك">
   <div class="grab"></div>
   <div class="sheet-head">
-    <h2>شارك كصورة</h2>
+    <h2>شارك</h2>
     <button class="icon-btn close" data-close aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <div class="share-preview"><img id="shareImg" alt="بطاقة المشاركة"></div>
   <p class="muted" id="shareNote">جاهزة لستوري إنستغرام أو واتساب.</p>
   <button class="primary" id="shareGo">شارك</button>
   <a class="ghost share-save" id="shareSave" download="hon.png">حفظ الصورة</a>
+  <div class="share-link" id="shareLink" hidden>
+    <span>🔗 أو ابعت رابط الرسالة:</span>
+    <a class="sl-wa" id="shareWa" href="#">واتساب</a>
+    <button type="button" id="shareCopy">انسخ الرابط</button>
+  </div>
 </section>
 
 <section class="sheet tall" id="radarSheet" hidden aria-label="الرادار">

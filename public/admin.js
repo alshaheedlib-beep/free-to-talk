@@ -230,6 +230,12 @@ async function loadStats() {
   $('#places').innerHTML = merged.length ? merged.slice(0, 6).map((p) => `<li><span>${esc(p.name || 'منطقة')} </span>
       <a href="https://maps.google.com/?q=${p.la},${p.ln}" target="_blank" rel="noopener">خريطة</a><b>${n(p.n)}</b></li>`).join('')
     : '<li class="empty-chart" style="display:block">لسا ما في رسائل</li>';
+  const REF = { direct: 'مباشر (كتبوا الرابط)', app: 'من التطبيق مباشرة', share: 'رسائل انبعتت كرابط', web: 'باركود موقع الكمبيوتر', qr: 'باركود', poster: 'بوستر عام',
+    'poster-caf': 'بوستر · الكافتيريا', 'poster-lib': 'بوستر · المكتبة', 'poster-gate': 'بوستر · باب الجامعة', 'poster-hall': 'بوستر · الممرات',
+    'poster-dorm': 'بوستر · السكنات', 'poster-shop': 'بوستر · المحلات' };
+  $('#refs').innerHTML = st.refs.length ? `<thead><tr><th>المصدر</th><th>زاروا صفحة التعريف</th><th>نزّلوا الأندرويد</th><th>صاروا مستخدمين</th></tr></thead><tbody>${st.refs.map((r) =>
+    `<tr><td>${esc(REF[r.ref] || r.ref)}</td><td class="num">${n(r.visits)}</td><td class="num">${n(r.android)}</td><td class="num"><b>${n(r.signups)}</b></td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="muted" style="text-align:center;padding:20px">لسا ما في زيارات</td></tr></tbody>';
   $('#weekNums').innerHTML = [
     ['رسائل هالأسبوع', last7(st.posts)], ['ردود هالأسبوع', last7(st.replies)], ['أجهزة جديدة', last7(st.newUsers)],
     ['رسائل مقفولة', t.locked], ['مرات فتح المقفولة', t.unlocks],

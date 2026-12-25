@@ -720,8 +720,17 @@ async function makeCard(p) {
 }
 const SHARE_TEXT = 'شو بيحكوا حواليك؟ حمّل «هون» 📍 https://talk.alshaheed.ps';
 let shareFile = null, shareData = '';
+let shareLinkUrl = '';
 async function openShare(post) {
   $('#shareImg').removeAttribute('src');
+  $('#shareLink').hidden = true; shareLinkUrl = '';
+  api(`/api/posts/${post.id}/link`).then((d) => {
+    shareLinkUrl = d.url;
+    const intro = post.locked ? 'في رسالة مقفولة على «هون» 🔒' : post.cat === 'ask' ? 'حدا بيعرف؟ 👇' : 'شوف هالرسالة على «هون» 📍';
+    $('#shareWa').href = `https://wa.me/?text=${encodeURIComponent(`${intro}\n${d.url}`)}`;
+    if (!window.HonNative) $('#shareWa').target = '_blank';
+    $('#shareLink').hidden = false;
+  }).catch(() => {});
   $('#shareNote').textContent = 'عم نجهّز الصورة…';
   showSheet('#shareSheet');
   try {
@@ -741,6 +750,8 @@ $('#shareGo').addEventListener('click', async () => {
     await navigator.share({ files: [shareFile], text: SHARE_TEXT });
   } catch (e) { if (e?.name !== 'AbortError') toast('ما زبطت المشاركة، احفظ الصورة بدلها'); }
 });
+
+$('#shareCopy').addEventListener('click', (e) => { if (shareLinkUrl) { copyText(shareLinkUrl); e.currentTarget.textContent = 'انسخ ✓'; setTimeout(() => (e.target.textContent = 'انسخ الرابط'), 1800); } });
 
 /* ---------- me ---------- */
 $('#meBtn').addEventListener('click', async () => {

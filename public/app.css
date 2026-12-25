@@ -375,3 +375,9 @@ textarea { width: 100%; border: 0; outline: 0; resize: none; background: transpa
 .ob-dots i { width: 8px; height: 8px; border-radius: 99px; background: currentColor; opacity: .25; transition: width .3s, opacity .3s; }
 .ob-dots i.on { width: 24px; opacity: 1; background: var(--accent); }
 .ob-foot .primary { flex: 1; }
+
+/* share by link */
+.share-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--ink-2); }
+.share-link span { flex: 1 1 100%; }
+.share-link a, .share-link button { flex: 1; text-align: center; padding: 11px; border-radius: 14px; border: 1px solid var(--line); text-decoration: none; color: var(--ink); font-weight: 600; }
+.share-link .sl-wa { background: #25d366; color: #fff; border-color: #25d366; }

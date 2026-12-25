@@ -1,0 +1,51 @@
+@font-face { font-family: 'Readex Pro'; src: url(/fonts/readex-pro.woff2) format('woff2'); font-weight: 160 700; font-display: block; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { --bg: #14213d; --ink: #fff; --ink2: #c4cbdc; --acc: #fca311; --line: rgba(255,255,255,.14);
+  font-family: 'Readex Pro', system-ui, sans-serif; background: #e9e5da; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body.light { --bg: #fffdf8; --ink: #14213d; --ink2: #4a5672; --line: rgba(20,33,61,.14); }
+
+.controls { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 18px; background: #14213d; color: #fff; font-size: 14px; }
+.controls label { display: flex; gap: 6px; align-items: center; }
+.controls select, .controls button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 0; }
+.controls button { background: #fca311; color: #3d2600; font-weight: 700; cursor: pointer; }
+.controls small { color: #9aa4bd; flex-basis: 100%; }
+
+.sheet { width: 210mm; height: 297mm; margin: 20px auto; background: var(--bg); color: var(--ink); position: relative; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
+@media print { .controls { display: none; } body { background: none; } .sheet { margin: 0; box-shadow: none; } }
+
+/* A4 poster */
+.poster { padding: 22mm 20mm 16mm; display: flex; flex-direction: column; }
+.p-rings { position: absolute; width: 190mm; height: 190mm; left: -60mm; top: -50mm; }
+.p-rings i { position: absolute; inset: 0; border: 0.6mm dashed var(--line); border-radius: 50%; }
+.p-rings i:nth-child(2) { inset: 30mm; } .p-rings i:nth-child(3) { inset: 60mm; }
+.poster header { display: flex; align-items: center; gap: 6mm; position: relative; }
+.poster header .wm { height: 24mm; }
+.poster header span { font-size: 6mm; color: var(--ink2); }
+.poster h1 { font-size: 22mm; line-height: 1.12; margin: 18mm 0 8mm; font-weight: 700; position: relative; }
+.poster h1 em, .mini em { font-style: normal; color: var(--acc); }
+.p-lead { font-size: 8.5mm; line-height: 1.5; color: var(--ink2); margin: 0 0 12mm; }
+.p-cats { list-style: none; padding: 0; margin: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+.p-cats li { display: grid; justify-items: center; gap: 2.5mm; font-size: 5mm; font-weight: 600; }
+.p-cats i { width: 16mm; height: 16mm; border-radius: 5mm; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 8mm; color: #fff; background: var(--c); }
+.p-qr { display: flex; align-items: center; gap: 9mm; background: #fff; color: #14213d; border-radius: 8mm; padding: 7mm; margin-top: 12mm; }
+.p-qr .qr { width: 62mm; height: 62mm; flex: none; }
+.p-qr .qr svg, .mini .qr svg { width: 100%; height: 100%; display: block; }
+.p-qr-text { display: grid; gap: 3mm; }
+.p-qr-text b { font-size: 11mm; }
+.p-qr-text span { font-size: 5.5mm; color: #4a5672; line-height: 1.5; }
+.p-qr-text code { font-family: inherit; font-size: 5mm; color: #c47d00; font-weight: 600; }
+.poster footer { margin-top: 8mm; text-align: center; font-size: 4.5mm; color: var(--ink2); }
+body.light .p-qr { border: 0.5mm solid rgba(20,33,61,.15); }
+
+/* 8 stickers / table cards on one A4 (2 × 4, 105 × 74 mm each — cut on the lines) */
+.cards { padding: 0; }
+.card-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, 1fr); height: 100%; }
+.mini { border: 0.2mm dashed var(--line); display: grid; grid-template-columns: 1fr 40mm; grid-template-rows: auto 1fr auto; column-gap: 5mm; padding: 7mm; align-items: center; }
+.mini .wm { height: 11mm; grid-column: 1; }
+.mini p { grid-column: 1; font-size: 7mm; font-weight: 700; line-height: 1.25; margin: 0; }
+.mini .qr { grid-column: 2; grid-row: 1 / 4; width: 40mm; height: 40mm; background: #fff; border-radius: 3mm; padding: 1.5mm; }
+.mini span { grid-column: 1; font-size: 3.6mm; color: var(--ink2); }
+.p-cats i svg { width: 9mm; height: 9mm; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
